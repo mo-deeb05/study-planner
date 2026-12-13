@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مساعد المذاكرة — نموذج</title>
+<style>
+:root{--bg:#0f1720;--card:#182430;--ink:#eaf1f8;--dim:#9fb0c0;--accent:#38bdf8;--warn:#fbbf24;--ok:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:16px}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:var(--dim);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2a3a4a;background:#0d151d;color:var(--ink);font-size:15px}
+.row{display:flex;gap:8px}
+.row>div{flex:1}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:var(--accent);color:#062231;font-weight:700;font-size:16px;margin-top:12px}
+.subj{border:1px solid #24333f;border-radius:12px;padding:10px;margin-bottom:8px}
+.day{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #22303c}
+.day:last-child{border-bottom:0}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:#22303c;color:var(--dim)}
+.sess{font-size:14px}
+.warn{color:var(--warn);font-size:14px;margin:6px 0}
+.ok{color:var(--ok);font-size:14px}
+.next{background:linear-gradient(135deg,#123,#1b2f42);border:1px solid #2a4a63}
+.big{font-size:18px;font-weight:700}
+small{color:var(--dim)}
+</style>
+</head>
+<body>
+<h1>مساعد المذاكرة</h1>
+<p class="sub">نموذج شغّال للمحرك: تدخل موادك ومواعيد الامتحانات، وتطلع لك خطة يومية.</p>
+
+<div class="card">
+  <div id="subjects"></div>
+  <button id="add" style="background:#22303c;color:#eaf1f8">+ مادة</button>
+  <div class="row">
+    <div><label>سقف اليوم العادي (دقيقة)</label><input id="cap" type="number" value="180"></div>
+    <div><label>مدة الجلسة (دقيقة)</label><input id="sess" type="number" value="45"></div>
+  </div>
+  <label>سقف المادة في اليوم (جلسات)</label><input id="subcap" type="number" value="3" min="1" max="8">
+  <button id="run">اعمل الخطة</button>
+</div>
+
+<div id="out"></div>
+
+<script>
+const SESS_DEFAULT=45, SUBCAP=3;
+const pad=n=>String(n).padStart(2,'0');
+const isoOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+function todayISO(){return isoOf(new Date())}
+function addDays(iso,n){const p=iso.split('-').map(Number);const d=new Date(p[0],p[1]-1,p[2]);d.setDate(d.getDate()+n);return isoOf(d)}
+function diffDays(a,b){const x=a.split('-').map(Number),y=b.split('-').map(Number);return Math.round((Date.UTC(y[0],y[1]-1,y[2])-Date.UTC(x[0],x[1]-1,x[2]))/86400000)}
+const fmt=d=>new Date(d+'T00:00:00').toLocaleDateString('ar-EG',{weekday:'short',day:'numeric',month:'short'});
+
+function rowHTML(i){
+  return `<div class="subj" data-i="${i}">
+    <label>اسم المادة</label><input class="sname" value="مادة ${i+1}">
+    <div class="row">
+      <div><label>معاد الامتحان</label><input class="sexam" type="date" value="${addDays(todayISO(),7+i*7)}"></div>
+      <div><label>جلسات محتاجة</label><input class="stotal" type="number" value="8"></div>
+    </div>
+    <div class="row">
+      <div><label>ثقتك (١-٥، اختياري)</label><input class="sconf" type="number" min="1" max="5" placeholder="—"></div>
+      <div><label>اتعمل كام جلسة</label><input class="sdone" type="number" value="0"></div>
+    </div>
+  </div>`;
+}
+let n=0;
+function addSubject(){document.getElementById('subjects').insertAdjacentHTML('beforeend',rowHTML(n++))}
+addSubject();addSubject();addSubject();
+
+const rem=s=>Math.max(s.total-s.done,0);
+const urg=dl=>dl<=1?1:Math.min(1,7/dl);
+const need=s=>Math.min(1,rem(s)/20);
+const confPen=s=>((5-(s.conf??3))/4);
+const weakPen=s=>0;
+const score=(s,today)=>{const dl=Math.max(diffDays(today,s.exam),1);
+  return 0.5*urg(dl)+0.25*need(s)+0.15*confPen(s)+0.10*weakPen(s)};
+const slack=(s,today)=>Math.max(diffDays(today,s.exam),0)*SUBCAP-rem(s);
+function order(list,today){return [...list].sort((a,b)=>{
+  const ca=slack(a,today)<=0?0:1, cb=slack(b,today)<=0?0:1;
+  if(ca!==cb)return ca-cb;
+  const d=score(b,today)-score(a,today); if(Math.abs(d)>1e-9)return d;
+  const e=diffDays(today,a.exam)-diffDays(today,b.exam); if(e)return e;
+  return rem(b)-rem(a)||a.id-b.id;});}
+
+function plan(subjects,today,capMin,sessMin,subcap){
+  subcap=subcap||3;
+  const capSlots=Math.floor(capMin/sessMin);
+  const remMap={};subjects.forEach(s=>remMap[s.id]=rem(s));
+  const warnings=[];
+  const horizons=[...new Set(subjects.map(s=>s.exam))].sort();
+  for(const H of horizons){
+    const req=subjects.filter(s=>s.exam<=H).reduce((a,s)=>a+remMap[s.id],0);
+    let cap=0;
+    for(let d=today;diffDays(d,H)>0;d=addDays(d,1)){
+      const act=subjects.filter(s=>diffDays(d,s.exam)>0&&remMap[s.id]>0);
+      if(act.length)cap+=Math.min(capSlots,subcap*act.length);
+    }
+    if(req>cap)warnings.push(`مش هتلحق كل حاجة قبل ${fmt(H)}: محتاج ${req} جلسة والسعة ${cap} (عجز ${req-cap}).`);
+  }
+  const days=[];
+  for(let i=0;i<21;i++){
+    const d=addDays(today,i);
+    const examDay=subjects.some(s=>s.exam===d);
+    const wd=new Date(d+'T00:00:00').getDay();
+    const capMinDay=examDay?45:(wd===5?0:(wd===3||wd===0?45:capMin));
+    let cap=Math.floor(capMinDay/sessMin);
+    const unused=capMinDay-cap*sessMin;
+    const kind=examDay?'امتحان':(wd===5?'احتياطي':((wd===3||wd===0)?'خفيف':'عادي'));
+    const active=subjects.filter(s=>diffDays(d,s.exam)>0&&remMap[s.id]>0);
+    const used={};const list=[];let left=cap;
+    for(const s of order(active,d)){
+      if(diffDays(d,s.exam)===1&&left>0&&!used[s.id]){list.push({s,t:'تثبيت'});remMap[s.id]--;used[s.id]=1;left--;}
+    }
+    for(const s of order(active,d)){
+      while(left>0&&remMap[s.id]>0&&(used[s.id]||0)<subcap){
+        list.push({s,t:'مذاكرة'});remMap[s.id]--;used[s.id]=(used[s.id]||0)+1;left--;
+      }
+    }
+    days.push({d,kind,list,unused});
+    if(subjects.every(s=>remMap[s.id]===0))break;
+  }
+  return {days,remMap,warnings};
+}
+
+document.getElementById('run').onclick=()=>{
+  const subjects=[...document.querySelectorAll('.subj')].map((el,i)=>({
+    id:i+1,
+    name:el.querySelector('.sname').value||('مادة '+(i+1)),
+    exam:el.querySelector('.sexam').value,
+    total:+el.querySelector('.stotal').value||0,
+    done:+el.querySelector('.sdone').value||0,
+    conf:el.querySelector('.sconf').value?+el.querySelector('.sconf').value:null
+  })).filter(s=>s.exam);
+  const capMin=+document.getElementById('cap').value||180;
+  const sessMin=+document.getElementById('sess').value||45;
+  const subcap=+document.getElementById('subcap').value||3;
+  const today=todayISO();
+  const {days,remMap,warnings}=plan(subjects,today,capMin,sessMin,subcap);
+  const first=days.find(d=>d.list.length);
+  let html='';
+
+  if(first){
+    const s=first.list[0].s;
+    html+=`<div class="card next"><small>الجلسة الجاية</small>
+      <div class="big">${s.name} · ${first.list[0].t}</div>
+      <div>${sessMin} دقيقة · ${fmt(first.d)}</div></div>`;
+  }
+  const totalNeed=subjects.reduce((a,s)=>a+Math.max(s.total-s.done,0),0);
+  const totalPlanned=days.reduce((a,d)=>a+d.list.length,0);
+  const short=subjects.filter(s=>remMap[s.id]>0);
+  const capHit=days.some(d=>{const c={};d.list.forEach(x=>c[x.s.name]=(c[x.s.name]||0)+1);return Object.values(c).some(v=>v>=subcap)});
+  const reason=capHit?'السبب: فيه سقف لعدد جلسات المادة في اليوم.':'السبب: أيام الامتحانات بتقلل الوقت المتاح.';
+  html+=`<div class="card"><div style="margin-bottom:6px;font-weight:700">النتيجة</div>
+    ${short.length?short.map(s=>`<div class="warn">⚠ مش هتلحق تخلّص ${s.name} قبل امتحانها: ناقص ${remMap[s.id]} جلسة (حوالي ${remMap[s.id]*sessMin} دقيقة مذاكرة).</div>`).join(''):'<div class="ok">✔ تمام، كل المواد متغطية في الخطة.</div>'}
+    ${short.length?`<div style="font-size:13px;color:#9fb0c0">${reason}</div>
+    <div style="font-size:14px;margin-top:6px">تقدّر تعمل إيه: زوّد جلسة في اليوم، أو قلّل عدد جلسات ${short.map(s=>s.name).join(' و ')}.</div>`:''}
+    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · اتخطط ${totalPlanned} جلسة${warnings.length?' · قبل التوزيع كان باين إن الوقت ضيّق':''}</div>
+  </div>`;
+  html+='<div class="card"><div style="margin-bottom:8px;font-weight:700">الخطة</div>';
+  for(const d of days){
+    const body=d.list.length?d.list.map(x=>`<span class="sess">${x.s.name}: ${x.t}</span>`).join(' · '):'—';
+    html+=`<div class="day"><div>${fmt(d.d)}</div><div class="tag">${d.kind}</div><div style="flex:1;text-align:left">${body}${d.unused?` <small>(باقي ${d.unused} دقيقة مراجعة خفيفة)</small>`:''}</div></div>`;
+  }
+  html+='</div>';
+
+  document.getElementById('out').innerHTML=html;
+};
+</script>
+</body>
+</html>
