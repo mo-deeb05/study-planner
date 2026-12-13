@@ -68,10 +68,20 @@ function rowHTML(i){
   </div>`;
 }
 let n=0;
-function addSubject(){document.getElementById('subjects').insertAdjacentHTML('beforeend',rowHTML(n++))}
-addSubject();addSubject();addSubject();
+function addSubject(pre){document.getElementById('subjects').insertAdjacentHTML('beforeend',rowHTML(n++));
+  if(pre){const el=document.querySelectorAll('.subj')[n-1];
+    if(!el||!el.querySelector)return;
+    el.querySelector('.sname').value=pre.name;
+    el.querySelector('.sexam').value=pre.exam;
+    el.querySelector('.stotal').value=pre.total;
+    el.querySelector('.sdone').value=pre.done||0;
+    if(pre.conf)el.querySelector('.sconf').value=pre.conf;}}
+addSubject({name:'رياضة ٢',exam:addDays(todayISO(),5),total:12,done:2,conf:2});
+addSubject({name:'فيزيا',exam:addDays(todayISO(),13),total:10,done:5,conf:3});
+addSubject({name:'تفاضل',exam:addDays(todayISO(),21),total:14,done:0});
 
 const rem=s=>Math.max(s.total-s.done,0);
+const ctxDiff=(a,b)=>diffDays(a,b);
 const urg=dl=>dl<=1?1:Math.min(1,7/dl);
 const need=s=>Math.min(1,rem(s)/20);
 const confPen=s=>((5-(s.conf??3))/4);
@@ -121,7 +131,25 @@ function plan(subjects,today,capMin,sessMin,subcap){
       }
     }
     days.push({d,kind,list,unused});
-    if(subjects.every(s=>remMap[s.id]===0))break;
+    if(subjects.every(s=>remMap[s.id]===0) && days.length>3 && i>0 && subjects.every(s=>diffDays(d,s.exam)<=0))break;
+  }
+  // مراجعة متباعدة: لمادة خلصت ساعاتها وامتحانها لسه بعيد، جلسة أو جلستين مراجعة قبل الامتحان
+  for(const s of subjects){
+    if(remMap[s.id]>0) continue;
+    const done=days.filter(x=>x.list.some(y=>y.s.id===s.id));
+    if(!done.length) continue;
+    const last=done[done.length-1].d;
+    const free=days.filter(x=>ctxDiff(last,x.d)>1 && ctxDiff(x.d,s.exam)>0 && ctxDiff(x.d,s.exam)>=2);
+    let added=0;
+    for(const x of free){
+      if(added>=2) break;
+      const capShow=x.kind==='عادي'?capMin:(x.kind==='احتياطي'?0:45);
+      const capSlots=Math.floor(capShow/sessMin);
+      if(x.list.length>=capSlots) continue;
+      x.list.push({s,t:'مراجعة'});
+      x.spaced=true;
+      added++;
+    }
   }
   return {days,remMap,warnings};
 }
@@ -158,7 +186,7 @@ document.getElementById('run').onclick=()=>{
     ${short.length?short.map(s=>`<div class="warn">⚠ مش هتلحق تخلّص ${s.name} قبل امتحانها: ناقص ${remMap[s.id]} جلسة (حوالي ${remMap[s.id]*sessMin} دقيقة مذاكرة).</div>`).join(''):'<div class="ok">✔ تمام، كل المواد متغطية في الخطة.</div>'}
     ${short.length?`<div style="font-size:13px;color:#9fb0c0">${reason}</div>
     <div style="font-size:14px;margin-top:6px">تقدّر تعمل إيه: زوّد جلسة في اليوم، أو قلّل عدد جلسات ${short.map(s=>s.name).join(' و ')}.</div>`:''}
-    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · اتخطط ${totalPlanned} جلسة</div>
+    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · موزّع ${totalPlanned} جلسة${reviews?` · + ${reviews} مراجعة متباعدة`:''}</div>
   </div>`;
   html+='<div class="card"><div style="margin-bottom:8px;font-weight:700">الخطة</div>';
   for(const d of days){
