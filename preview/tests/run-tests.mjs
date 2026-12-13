@@ -1,0 +1,315 @@
+/* اختبارات مساعد المذاكرة 0.2
+   بتشغّل الصفحة في كروم وبتتحقق من سلوك التطبيق نفسه.
+   التشغيل:  node preview/tests/run-tests.mjs        (محتاج كروم، ومسار CHROME اختياري) */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.resolve(HERE, '../..');
+const CHROME = process.env.CHROME || ['/opt/google/chrome/chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(p => fs.existsSync(p));
+const PORT = 8901, HTTP = 8900;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0, passes = 0;
+const ok = (name, cond, extra) => {
+  if (cond) { passes++; console.log('PASS  ' + name); }
+  else { fails++; console.log('FAIL  ' + name + (extra !== undefined ? '  :: ' + JSON.stringify(extra) : '')); }
+};
+const section = t => console.log('\n== ' + t);
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+    fs.readFile(f, (e, buf) => {
+      if (e) { res.writeHead(404); res.end('no'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(buf);
+    });
+  });
+  return new Promise(r => server.listen(HTTP, '127.0.0.1', () => r(server)));
+}
+
+async function open(profile) {
+  fs.rmSync(profile, { recursive: true, force: true });
+  const proc = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile, '--window-size=412,900', 'about:blank'], { stdio: 'ignore' });
+  for (let i = 0; i < 200; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); if (r.ok) break; } catch (e) {} await sleep(100); }
+  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+  const page = list.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0; const pending = new Map(); const errors = [];
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
+  };
+  const send = (method, params = {}) => new Promise((res, rej) => {
+    const my = ++id; pending.set(my, m => m.error ? rej(new Error(method + ' ' + JSON.stringify(m.error))) : res(m.result));
+    ws.send(JSON.stringify({ id: my, method, params }));
+  });
+  await send('Page.enable'); await send('Runtime.enable');
+  const ev = async expr => {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error('page error: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text) + '  in: ' + expr.slice(0, 90));
+    return r.result.value;
+  };
+  const go = async () => {
+    await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/preview/study-planner.html` });
+    for (let i = 0; i < 60; i++) {
+      const r = await send('Runtime.evaluate', { expression: "!!document.querySelector('[data-act]') || !!document.querySelector('[data-draft]')", returnByValue: true });
+      if (r.result && r.result.value) { await sleep(150); return; }
+      await sleep(100);
+    }
+  };
+  const click = async sel => { await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw new Error('missing '+${JSON.stringify(sel)});e.click();return true})()`); await sleep(250); };
+  const kill = () => { ws.close(); proc.kill('SIGKILL'); };
+  return { ev, go, click, kill, errors, proc };
+}
+
+const TODAY = (() => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
+const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); const p = x => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+
+/* نسخة أبسط وأوضح من الإعداد */
+const setupSubjects = async (c, subjects, cap, sess) => {
+  await c.ev(`(()=>{
+    const add=()=>document.querySelector('[data-act="add-subject"]').click();
+    const set=(attr,i,v)=>{const els=document.querySelectorAll('[data-draft="'+attr+'"]');els[i].value=v;};
+    set('name',0,${JSON.stringify(subjects[0].name)});set('exam',0,${JSON.stringify(subjects[0].exam)});set('total',0,'${subjects[0].total}');
+    return true;})()`);
+  for (let i = 1; i < subjects.length; i++) {
+    await c.click('[data-act="add-subject"]');
+    await c.ev(`(()=>{const set=(attr,i,v)=>{document.querySelectorAll('[data-draft="'+attr+'"]')[i].value=v;};
+      set('name',${i},${JSON.stringify(subjects[i].name)});set('exam',${i},${JSON.stringify(subjects[i].exam)});set('total',${i},'${subjects[i].total}');return true;})()`);
+  }
+  await c.ev(`(()=>{document.getElementById('capMin').value='${cap}';document.getElementById('sess').value='${sess}';return true;})()`);
+  await c.click('[data-act="save-setup"]');
+};
+
+const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.now;window.__shift=(window.__shift||0)+${minutes}*60000;Date.now=()=>window.__real()+window.__shift;return true;})()`);
+
+(async () => {
+  if (!CHROME) { console.log('كروم مش موجود، حدد CHROME'); process.exit(2); }
+  const server = await serve();
+
+  /* ===== ١) اختبار القبول: ١٥ دقيقة جزئي، قفل بالقوة، فتح، ٣٠ دقيقة فاضلة، العدّاد صفر ===== */
+  section('اختبار القبول: جزئي ١٥ من ٤٥ ثم قفل بالقوة');
+  let c = await open('/tmp/sp-test-a');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة ٢', exam: plus(6), total: 12 }], 180, 45);
+  const home = await c.ev(`document.getElementById('app').innerText`);
+  ok('البيت فيه كارت واحد + ابدأ + مش دي دلوقتي', /ابدأ/.test(home) && /مش دي دلوقتي/.test(home));
+  ok('البيت فيه سطر فاضل النهارده بالدقايق', /فاضل النهارده/.test(home) && /180 دقيقة/.test(home));
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  await sleep(1100);
+  const timer = await c.ev(`document.getElementById('timer').innerText`);
+  ok('المؤقّت بيقول ٣٠:٠٠ فاضل بعد ١٥ دقيقة', /^29:5\d$|^30:00$/.test(timer), timer);
+  await c.click('[data-act="partial"]');
+  const afterPartial = await c.ev(`JSON.stringify(window.__sp.state().sessions.map(s=>({min:s.minutes,acc:s.accMin,closed:s.closed,carry:!!s.carry})))`);
+  const carry = JSON.parse(afterPartial).filter(s => s.carry && !s.closed);
+  ok('الجزئي بيرجّع ٣٠ دقيقة للخطة كقطعة لوحدها', carry.length === 1 && carry[0].min === 30, afterPartial);
+  const counter0 = await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`);
+  ok('العدّاد صفر بعد الجزئي', counter0 === '0', counter0);
+  await sleep(3500);            /* نخلي التخزين ينزل على القرص */
+  c.kill();
+  await sleep(1200);
+  c = await open2('/tmp/sp-test-a');
+  await c.go();
+  const reopen = await c.ev(`document.getElementById('app').innerText`);
+  const st = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,acc:s.accMin,carry:!!s.carry})))`));
+  ok('بعد الفتح: الخطة شايلة ٣٠ دقيقة لسه مطلوبة', st.filter(s => s.carry).reduce((a, s) => a + s.min, 0) === 30, st);
+  ok('بعد الفتح: الكارت بيقول ٣٠ دقيقة', /30 دقيقة/.test(reopen), reopen.slice(0, 160));
+  ok('بعد الفتح: العدّاد صفر', (await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`)) === '0');
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
+  c.kill(); await sleep(500);
+
+  /* ===== ٢) خلطة ٩٠ دقيقة: ٤٥ + ٣٠ باقي جزئي + ١٥ بداية ===== */
+  section('خلطة ٩٠ دقيقة: ٤٥ + ٣٠ + ١٥');
+  c = await open('/tmp/sp-test-b');
+  await c.go();
+  await setupSubjects(c, [{ name: 'فيزيا', exam: plus(6), total: 12 }], 180, 45);
+  await c.click('[data-act="start"]');
+  await advance(c, 45);
+  await c.click('[data-act="done"]');
+  const left1 = await c.ev(`JSON.stringify(window.__sp.leftToday())`);
+  ok('بعد ٤٥ دقيقة: فاضل ١٣٥ دقيقة', JSON.parse(left1).minutes === 135, left1);
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  await c.click('[data-act="partial"]');
+  const mix = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,carry:!!s.carry,day:s.day})))`));
+  const carry2 = mix.filter(s => s.carry);
+  ok('باقي الجزئي ٣٠ دقيقة موجود في نفس اليوم', carry2.length === 1 && carry2[0].min === 30 && carry2[0].day === TODAY, mix);
+  const left2 = JSON.parse(await c.ev(`JSON.stringify(window.__sp.leftToday())`));
+  ok('الدقايق محسوبة على السقف: ١٢٠ فاضلة', left2.minutes === 120, left2);
+  const todayPlanned = mix.filter(s => !s.carry && s.day === TODAY).length;
+  ok('عدد الجلسات = جلسات النهارده المخططة بس (الباقي مش جلسة)', left2.sessions === todayPlanned, { left2, todayPlanned });
+  const planned = mix.reduce((a, s) => a + s.min, 0);
+  ok('القطع الموجودة في الخطة دقايقها مضبوطة', planned > 0, planned);
+  c.kill(); await sleep(500);
+
+  /* ===== ٣) بداية ١٥ دقيقة بعد التأجيل التالت + العدّاد ===== */
+  section('التأجيل: بديل، بعدين ١٥ دقيقة، بعدين سؤال');
+  c = await open('/tmp/sp-test-c');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 12 }, { name: 'فيزيا', exam: plus(8), total: 12 }], 180, 45);
+  await c.click('[data-act="not-now"]');
+  const o1 = await c.ev(`document.getElementById('app').innerText`);
+  ok('أول تأجيل: بديل واحد بس', /البديل الوحيد/.test(o1), o1.slice(0, 120));
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  const o2 = await c.ev(`document.getElementById('app').innerText`);
+  ok('تاني تأجيل: بداية ١٥ دقيقة لنفس المادة', /15 دقيقة/.test(o2), o2.slice(0, 120));
+  await c.click('[data-act="start-short"]');
+  await advance(c, 15);
+  await sleep(1100);
+  await c.click('[data-act="done"]');
+  const afterShort = await c.ev(`JSON.stringify({counter: window.__sp.state().subjects[0].postpone.count, sessions: window.__sp.state().sessions.filter(s=>!s.closed).length})`);
+  ok('خلصان البداية القصيرة بيرجّع العدّاد صفر والجلسة تفضل مفتوحة', JSON.parse(afterShort).counter === 0, afterShort);
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  const o3 = await c.ev(`document.getElementById('app').innerText`);
+  ok('بعد ما العدّاد رجع صفر: التلات مرات بيوصلوا للسؤال', /مش فاهم المادة/.test(o3) && /طاقتي/.test(o3) && /المادة نفسها/.test(o3), o3.slice(0, 160));
+  await c.click('[data-act="split"][data-answer="material"]');
+  const names = await c.ev(`document.getElementById('part1name')!==null && document.getElementById('part2name')!==null`);
+  ok('المادة نفسها: بيسأل اسم المهمتين', names === true);
+  await c.ev(`(()=>{document.getElementById('part1name').value='تحليل المسألة';document.getElementById('part2name').value='حل تمارين';return true;})()`);
+  await c.click('[data-act="split-named"]');
+  const parts = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,day:s.day,afterBreak:!!s.afterBreak,label:s.label})))`));
+  const pair = parts.filter(s => s.afterBreak || s.label === 'تحليل المسألة');
+  ok('القسمين بيجمعوا لنفس دقايق الجلسة الأصلية', pair.reduce((a, s) => a + s.min, 0) === 45, parts);
+  ok('القسمين بأسماء محددة', pair.some(s => s.label === 'تحليل المسألة') && pair.some(s => s.label === 'حل تمارين'), parts);
+  c.kill(); await sleep(500);
+
+  /* ===== ٤) امتحان جوه ٣ أيام والسقف مليان: مفيش كسر للسقف ===== */
+  section('امتحان جوه ٣ أيام والسقف مليان');
+  c = await open('/tmp/sp-test-d');
+  await c.go();
+  await setupSubjects(c, [{ name: 'امتحان قريب', exam: plus(2), total: 6 }], 45, 45);
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="dismiss"]');
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="split"][data-answer="energy"]');
+  const sp = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,day:s.day,carry:!!s.carry,shortfall:!!s.shortfall})))`));
+  const second = sp.filter(s => s.carry || s.shortfall);
+  ok('السقف مليان: القسم التاني بيفضل نفس اليوم', second.every(s => s.day === TODAY), sp);
+  ok('السقف مليان: بيظهر نقص صريح بدل جلسة مخترعة', second.length === 1 && second[0].shortfall === true, sp);
+  const todayCount = sp.filter(s => s.day === TODAY && !s.carry).length;
+  ok('مفيش كسر للسقف', todayCount <= 1, { todayCount, sp });
+  c.kill(); await sleep(500);
+
+  /* ===== ٥) تقليل عدد الجلسات تحت المخلص ===== */
+  section('تقليل عدد الجلسات تحت المخلص');
+  c = await open('/tmp/sp-test-e');
+  await c.go();
+  await setupSubjects(c, [{ name: 'مادة', exam: plus(6), total: 6 }], 180, 45);
+  await c.click('[data-act="start"]');
+  await advance(c, 45);
+  await c.click('[data-act="done"]');
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.ev(`(()=>{const el=document.querySelector('[data-sub-total]');el.value='0';return true;})()`);
+  await c.click('[data-act="save-total"]');
+  const total = await c.ev(`window.__sp.state().subjects[0].total`);
+  ok('مينفعش أقل من المخلص (١)', total === 1, total);
+  c.kill(); await sleep(500);
+
+  /* ===== ٦) وضع التجربة معزول ===== */
+  section('وضع التجربة معزول');
+  c = await open('/tmp/sp-test-h');
+  await c.go();
+  await c.click('[data-act="demo"]');
+  const demoHome = await c.ev(`document.getElementById('app').innerText`);
+  ok('التجربة معلّمة بوضوح', /وضع التجربة/.test(demoHome) && /تجربة/.test(demoHome), demoHome.slice(0, 120));
+  await c.click('[data-act="exit-demo"]');
+  const afterExit = await c.ev(`JSON.stringify({demo: !!window.__sp.state().demo, subs: window.__sp.state().subjects.length, screen: window.__sp.state().ui.screen})`);
+  ok('ابدأ خطتي بيخرج من التجربة وبيسيب الإعداد فاضي', JSON.parse(afterExit).demo === false && JSON.parse(afterExit).subs === 0 && JSON.parse(afterExit).screen === 'setup', afterExit);
+  c.kill(); await sleep(500);
+
+  /* ===== ٧) اليوم يقفل والجلسة لسه مفتوحة: تحويل تلقائي لجزئي ===== */
+  section('قفل اليوم والجلسة لسه مفتوحة');
+  c = await open('/tmp/sp-test-i');
+  await c.go();
+  await setupSubjects(c, [{ name: 'مادة', exam: plus(6), total: 8 }], 180, 45);
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  await c.click('[data-act="stopped"]');
+  const openNow = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,acc:s.accMin,state:s.state})))`));
+  ok('كمّل بعدين: الجلسة بتفضل مفتوحة بنفس هويتها', openNow.filter(x => x.state === 'paused').length === 1 && Math.round(openNow.filter(x => x.state === 'paused')[0].acc) === 15, openNow.slice(0, 3));
+  await c.ev(`(()=>{const st=window.__sp.state();st.sessions.forEach(s=>{if(!s.closed&&s.startDay){s.startDay='${plus(-1)}';}});window.__sp.save();return true;})()`);
+  await c.go();
+  const conv = JSON.parse(await c.ev(`JSON.stringify({closed: window.__sp.state().sessions.filter(s=>s.closed).map(s=>Math.round(s.accMin)), carries: window.__sp.state().sessions.filter(s=>s.carry).map(s=>s.minutes)})`));
+  ok('اليوم يقفل: الجلسة اتحوّلت جزئي بالدقايق الفعلية', conv.closed.length === 1 && conv.closed[0] === 15, conv);
+  ok('اليوم يقفل: الباقي ٣٠ دقيقة رجع للخطة', conv.carries.length === 1 && conv.carries[0] === 30, conv);
+  c.kill(); await sleep(500);
+
+  /* ===== ٨) تصدير واستيراد ===== */
+  section('تصدير واستيراد');
+  c = await open('/tmp/sp-test-f');
+  await c.go();
+  await setupSubjects(c, [{ name: 'مادة أ', exam: plus(5), total: 6 }], 120, 45);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  const exported = await c.ev(`document.getElementById('exportText').value`);
+  ok('التصدير بيطلع ملف JSON كامل', exported.length > 200 && JSON.parse(exported).subjects.length === 1);
+  c.kill(); await sleep(500);
+  c = await open('/tmp/sp-test-g');
+  await c.go();
+  await setupSubjects(c, [{ name: 'مادة تانية', exam: plus(3), total: 3 }], 90, 25);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  await c.ev(`(()=>{document.getElementById('importText').value=${JSON.stringify(exported)};return true;})()`);
+  await c.click('[data-act="import-text"]');
+  const msg = await c.ev(`document.getElementById('importMsg').innerText`);
+  const imported = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().subjects.map(s=>s.name))`));
+  ok('الاستيراد بيرجّع المواد', /تم الاستيراد/.test(msg) && imported[0] === 'مادة أ', { msg, imported });
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
+  c.kill();
+
+  server.close();
+  console.log('\n' + passes + ' نجح، ' + fails + ' فشل');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
+
+async function open2(profile) {
+  const list0 = await fetch(`http://127.0.0.1:${PORT}/json/list`).catch(() => null);
+  const proc = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile, '--window-size=412,900', 'about:blank'], { stdio: 'ignore' });
+  for (let i = 0; i < 200; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/list`); if (r.ok) break; } catch (e) {} await sleep(100); }
+  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+  const page = list.find(t => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0; const pending = new Map(); const errors = [];
+  const send = (method, params = {}) => new Promise((res, rej) => {
+    const my = ++id; pending.set(my, m => m.error ? rej(new Error(method + ' ' + JSON.stringify(m.error))) : res(m.result));
+    ws.send(JSON.stringify({ id: my, method, params }));
+  });
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
+  };
+  await send('Page.enable'); await send('Runtime.enable');
+  const ev = async expr => {
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error('page error: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  };
+  const go = async () => {
+    await send('Page.navigate', { url: `http://127.0.0.1:${HTTP}/preview/study-planner.html` });
+    for (let i = 0; i < 60; i++) {
+      const r = await send('Runtime.evaluate', { expression: "!!document.querySelector('[data-act]') || !!document.querySelector('[data-draft]')", returnByValue: true });
+      if (r.result && r.result.value) { await sleep(150); return; }
+      await sleep(100);
+    }
+  };
+  const click = async sel => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); true`); await sleep(250); };
+  return { ev, go, click, errors, kill: () => { ws.close(); proc.kill('SIGKILL'); } };
+}

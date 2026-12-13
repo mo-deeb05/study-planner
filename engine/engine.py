@@ -91,3 +91,45 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
         if all(rem[s['id']] == 0 for s in subs):
             break
     return plan, rem, warn
+
+
+def spaced_reviews(plan, subs, today, sess=45, subcap=3, last_done=None,
+                   max_reviews=2, review_gap=2, light_min=45, normal_min=180):
+    """بند ١٠: مراجعات متباعدة لمادة خلصت جلساتها.
+    - تتولد تلقائي في المساحة الفاضية بس (free > 0)، فمبتزيحش جلسة لسه مخلصتش.
+    - قبل الامتحان بس، ولا يوم الامتحان.
+    - الأولوية للجلسات اللي لسه مخلصتش والأقرب امتحانًا: التوزيع الأساسي بياخد المساحة الأول،
+      والمراجعة بتاخد اللي فضل بعده.
+    - بترجع (plan, added) والـadded فيها (subject_id, date).
+    """
+    last_done = last_done or {}
+    added = []
+    finished = [s for s in subs if remaining(s) == 0 and last_done.get(s['id'])]
+    finished.sort(key=lambda s: ((s['exam'] - today).days, s['id']))
+
+    def capacity(day_plan):
+        if day_plan['kind'] == 'exam':
+            return 1
+        if day_plan['kind'] == 'buffer':
+            return 0
+        if day_plan['kind'] == 'light':
+            return slots_of(light_min, sess)
+        return slots_of(normal_min, sess)
+
+    for s in finished:
+        placed = 0
+        last = last_done[s['id']]
+        for d in sorted(plan):
+            if placed >= max_reviews:
+                break
+            if (s['exam'] - d).days <= 0:
+                break
+            if (d - last).days < review_gap:
+                continue
+            if len(plan[d]['sessions']) >= capacity(plan[d]):
+                continue
+            plan[d]['sessions'].append((s['id'], 'review'))
+            placed += 1
+            last = d
+            added.append((s['id'], d))
+    return plan, added

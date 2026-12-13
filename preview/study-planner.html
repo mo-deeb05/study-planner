@@ -2,201 +2,1090 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مساعد المذاكرة — نموذج</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مساعد المذاكرة 0.2</title>
 <style>
-:root{--bg:#0f1720;--card:#182430;--ink:#eaf1f8;--dim:#9fb0c0;--accent:#38bdf8;--warn:#fbbf24;--ok:#34d399}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:16px}
-h1{font-size:20px;margin:0 0 4px}
-p.sub{color:var(--dim);margin:0 0 16px;font-size:14px}
+:root{--bg:#0f1720;--card:#182430;--ink:#eaf1f8;--dim:#9fb0c0;--accent:#38bdf8;--warn:#fbbf24;--ok:#34d399;--line:#24333f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:14px 14px 92px}
+h1{font-size:19px;margin:0 0 2px}
+h2{font-size:16px;margin:0 0 10px}
+p.sub{color:var(--dim);font-size:13px;margin:0 0 14px}
 .card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.card.hero{background:linear-gradient(135deg,#12314a,#1b2f42);border:1px solid #2a4a63}
 label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
-input,select{width:100%;padding:10px;border-radius:10px;border:1px solid #2a3a4a;background:#0d151d;color:var(--ink);font-size:15px}
+input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #2a3a4a;background:#0d151d;color:var(--ink);font-size:15px;font-family:inherit}
+textarea{min-height:110px;font-size:12px;direction:ltr;text-align:left}
 .row{display:flex;gap:8px}
 .row>div{flex:1}
-button{width:100%;padding:13px;border:0;border-radius:12px;background:var(--accent);color:#062231;font-weight:700;font-size:16px;margin-top:12px}
-.subj{border:1px solid #24333f;border-radius:12px;padding:10px;margin-bottom:8px}
-.day{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #22303c}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:var(--accent);color:#062231;font-weight:700;font-size:16px;margin-top:10px;font-family:inherit}
+button.ghost{background:#22303c;color:var(--ink);font-weight:600}
+button.alt{background:#1f3a2e;color:#d6ffe9;font-weight:600}
+button:active{opacity:.85}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#22303c;color:var(--dim);margin-inline-start:6px}
+.big{font-size:20px;font-weight:700}
+.timer{font-size:58px;font-weight:700;letter-spacing:1px;text-align:center;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.day{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #22303c}
 .day:last-child{border-bottom:0}
-.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:#22303c;color:var(--dim)}
-.sess{font-size:14px}
+.dayname{width:86px;flex:none;font-size:13px;color:var(--dim);padding-top:3px}
+.chips{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:4px 9px;border-radius:9px;background:#22303c;color:var(--ink)}
+.chip.review{background:#1e3550;color:#bfe3ff}
+.chip.consolidate{background:#2a2338;color:#e3d0ff}
+.chip.open{background:#2a3a24;color:#d9ffc9}
 .warn{color:var(--warn);font-size:14px;margin:6px 0}
-.ok{color:var(--ok);font-size:14px}
-.next{background:linear-gradient(135deg,#123,#1b2f42);border:1px solid #2a4a63}
-.big{font-size:18px;font-weight:700}
-small{color:var(--dim)}
+.ok{color:var(--ok);font-size:14px;margin:6px 0}
+.muted{color:var(--dim);font-size:13px}
+.nav{position:fixed;inset-inline:0;bottom:0;display:flex;background:#111c26;border-top:1px solid #1e2b36;padding:6px 6px 8px}
+.nav button{background:none;color:var(--dim);font-size:12px;font-weight:600;margin:0;padding:8px 4px;border-radius:10px}
+.nav button.on{color:var(--accent);background:#16232f}
+.banner{background:#1e2b1f;border:1px solid #2f4a30;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
+.banner .acts{display:flex;gap:8px;margin-top:8px}
+.banner .acts button{margin:0;padding:9px;font-size:14px}
+.list{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.small{font-size:12px;color:var(--dim)}
 </style>
 </head>
 <body>
-<h1>مساعد المذاكرة</h1>
-<p class="sub">نموذج شغّال للمحرك: تدخل موادك ومواعيد الامتحانات، وتطلع لك خطة يومية.</p>
-
-<div class="card">
-  <div id="subjects"></div>
-  <button id="add" style="background:#22303c;color:#eaf1f8">+ مادة</button>
-  <div class="row">
-    <div><label>سقف اليوم العادي (دقيقة)</label><input id="cap" type="number" value="180"></div>
-    <div><label>مدة الجلسة (دقيقة)</label><input id="sess" type="number" value="45"></div>
-  </div>
-  <label>سقف المادة في اليوم (جلسات)</label><input id="subcap" type="number" value="3" min="1" max="8">
-  <button id="run">اعمل الخطة</button>
-</div>
-
-<div id="out"></div>
+<div id="app"></div>
+<div class="nav" id="nav"></div>
 
 <script>
-const SESS_DEFAULT=45, SUBCAP=3;
-const pad=n=>String(n).padStart(2,'0');
-const isoOf=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-function todayISO(){return isoOf(new Date())}
-function addDays(iso,n){const p=iso.split('-').map(Number);const d=new Date(p[0],p[1]-1,p[2]);d.setDate(d.getDate()+n);return isoOf(d)}
-function diffDays(a,b){const x=a.split('-').map(Number),y=b.split('-').map(Number);return Math.round((Date.UTC(y[0],y[1]-1,y[2])-Date.UTC(x[0],x[1]-1,x[2]))/86400000)}
-const fmt=d=>new Date(d+'T00:00:00').toLocaleDateString('ar-EG',{weekday:'short',day:'numeric',month:'short'});
-
-function rowHTML(i){
-  return `<div class="subj" data-i="${i}">
-    <label>اسم المادة</label><input class="sname" value="مادة ${i+1}">
-    <div class="row">
-      <div><label>معاد الامتحان</label><input class="sexam" type="date" value="${addDays(todayISO(),7+i*7)}"></div>
-      <div><label>جلسات محتاجة</label><input class="stotal" type="number" value="8"></div>
-    </div>
-    <div class="row">
-      <div><label>ثقتك (١-٥، اختياري)</label><input class="sconf" type="number" min="1" max="5" placeholder="—"></div>
-      <div><label>اتعمل كام جلسة</label><input class="sdone" type="number" value="0"></div>
-    </div>
-  </div>`;
-}
-let n=0;
-function addSubject(pre){document.getElementById('subjects').insertAdjacentHTML('beforeend',rowHTML(n++));
-  if(pre){const el=document.querySelectorAll('.subj')[n-1];
-    if(!el||!el.querySelector)return;
-    el.querySelector('.sname').value=pre.name;
-    el.querySelector('.sexam').value=pre.exam;
-    el.querySelector('.stotal').value=pre.total;
-    el.querySelector('.sdone').value=pre.done||0;
-    if(pre.conf)el.querySelector('.sconf').value=pre.conf;}}
-addSubject({name:'رياضة ٢',exam:addDays(todayISO(),5),total:12,done:2,conf:2});
-addSubject({name:'فيزيا',exam:addDays(todayISO(),13),total:10,done:5,conf:3});
-addSubject({name:'تفاضل',exam:addDays(todayISO(),21),total:14,done:0});
-
-const rem=s=>Math.max(s.total-s.done,0);
-const ctxDiff=(a,b)=>diffDays(a,b);
-const urg=dl=>dl<=1?1:Math.min(1,7/dl);
-const need=s=>Math.min(1,rem(s)/20);
-const confPen=s=>((5-(s.conf??3))/4);
-const weakPen=s=>0;
-const score=(s,today)=>{const dl=Math.max(diffDays(today,s.exam),1);
-  return 0.5*urg(dl)+0.25*need(s)+0.15*confPen(s)+0.10*weakPen(s)};
-const slack=(s,today)=>Math.max(diffDays(today,s.exam),0)*SUBCAP-rem(s);
-function order(list,today){return [...list].sort((a,b)=>{
-  const ca=slack(a,today)<=0?0:1, cb=slack(b,today)<=0?0:1;
-  if(ca!==cb)return ca-cb;
-  const d=score(b,today)-score(a,today); if(Math.abs(d)>1e-9)return d;
-  const e=diffDays(today,a.exam)-diffDays(today,b.exam); if(e)return e;
-  return rem(b)-rem(a)||a.id-b.id;});}
-
-function plan(subjects,today,capMin,sessMin,subcap){
-  subcap=subcap||3;
-  const capSlots=Math.floor(capMin/sessMin);
-  const remMap={};subjects.forEach(s=>remMap[s.id]=rem(s));
-  const warnings=[];
-  const horizons=[...new Set(subjects.map(s=>s.exam))].sort();
-  for(const H of horizons){
-    const req=subjects.filter(s=>s.exam<=H).reduce((a,s)=>a+remMap[s.id],0);
-    let cap=0;
-    for(let d=today;diffDays(d,H)>0;d=addDays(d,1)){
-      const act=subjects.filter(s=>diffDays(d,s.exam)>0&&remMap[s.id]>0);
-      if(act.length)cap+=Math.min(capSlots,subcap*act.length);
-    }
-    if(req>cap)warnings.push(`مش هتلحق كل حاجة قبل ${fmt(H)}: محتاج ${req} جلسة والسعة ${cap} (عجز ${req-cap}).`);
+/* ===== ENGINE START ===== */
+/* محرك الخطة: نفس قواعد engine/engine.py، وزيادة: المراجعات المتباعدة (بند ١٠). */
+var ENG = (function () {
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function isoOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseISO(s) { var p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(iso, n) { var d = parseISO(iso); d.setDate(d.getDate() + n); return isoOf(d); }
+  function diffDays(a, b) { return Math.round((parseISO(b) - parseISO(a)) / 86400000); }
+  function slotsOf(capMin, sess) { return Math.floor(capMin / sess); }
+  function daysBefore(exam, today) { return Math.max(diffDays(today, exam), 0); }
+  function remaining(s) { return Math.max(s.total - (s.done || 0), 0); }
+  function urgency(dl) { return dl <= 1 ? 1 : Math.min(1, 7 / dl); }
+  function needNorm(s) { return Math.min(1, remaining(s) / 20); }
+  function confPen(s) { var c = (s.conf === null || s.conf === undefined) ? 3 : s.conf; return (5 - c) / 4; }
+  function weakPen(s) { return Math.min(s.weak || 0, 5) / 5; }
+  function score(s, today) {
+    var dl = Math.max(diffDays(today, s.exam), 1);
+    return 0.50 * urgency(dl) + 0.25 * needNorm(s) + 0.15 * confPen(s) + 0.10 * weakPen(s);
   }
-  const days=[];
-  for(let i=0;i<21;i++){
-    const d=addDays(today,i);
-    const examDay=subjects.some(s=>s.exam===d);
-    const wd=new Date(d+'T00:00:00').getDay();
-    const capMinDay=examDay?45:(wd===5?0:(wd===3||wd===0?45:capMin));
-    let cap=Math.floor(capMinDay/sessMin);
-    const unused=capMinDay-cap*sessMin;
-    const kind=examDay?'امتحان':(wd===5?'احتياطي':((wd===3||wd===0)?'خفيف':'عادي'));
-    const active=subjects.filter(s=>diffDays(d,s.exam)>0&&remMap[s.id]>0);
-    const used={};const list=[];let left=cap;
-    for(const s of order(active,d)){
-      if(diffDays(d,s.exam)===1&&left>0&&!used[s.id]){list.push({s,t:'تثبيت'});remMap[s.id]--;used[s.id]=1;left--;}
-    }
-    for(const s of order(active,d)){
-      while(left>0&&remMap[s.id]>0&&(used[s.id]||0)<subcap){
-        list.push({s,t:'مذاكرة'});remMap[s.id]--;used[s.id]=(used[s.id]||0)+1;left--;
+  function slack(s, today, subcap) { return daysBefore(s.exam, today) * subcap - remaining(s); }
+  function order(subs, today, subcap) {
+    return subs.slice().sort(function (a, b) {
+      var ca = slack(a, today, subcap) <= 0 ? 0 : 1, cb = slack(b, today, subcap) <= 0 ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      var d = score(b, today) - score(a, today);
+      if (Math.abs(d) > 1e-9) return d;
+      var e = diffDays(today, a.exam) - diffDays(today, b.exam);
+      if (e) return e;
+      var r = remaining(b) - remaining(a);
+      if (r) return r;
+      return a.id - b.id;
+    });
+  }
+  function cumulativeWarnings(subs, today, capSlots, subcap) {
+    var out = [], horizons = [], seen = {};
+    subs.forEach(function (s) { if (s.exam > today && !seen[s.exam]) { seen[s.exam] = 1; horizons.push(s.exam); } });
+    horizons.sort();
+    horizons.forEach(function (H) {
+      var req = 0;
+      subs.forEach(function (s) { if (s.exam <= H && remaining(s) > 0) req += remaining(s); });
+      var cap = 0, d = today;
+      while (d < H) {
+        var active = subs.filter(function (s) { return s.exam > d && remaining(s) > 0; });
+        if (active.length) cap += Math.min(capSlots, subcap * active.length);
+        d = addDays(d, 1);
       }
+      if (req > cap) out.push({ exam: H, required: req, capacity: cap, deficit: req - cap });
+    });
+    return out;
+  }
+  function dayShape(date, o) {
+    var wd = parseISO(date).getDay();
+    var exam = false;
+    if (o.examDates && o.examDates[date]) exam = true;
+    if (exam) return { kind: 'exam', capMin: o.sess, slots: 1 };
+    if (wd === o.bufferWeekday) return { kind: 'buffer', capMin: 0, slots: 0 };
+    if (o.lightWeekdays.indexOf(wd) >= 0) return { kind: 'light', capMin: o.lightMin, slots: slotsOf(o.lightMin, o.sess) };
+    return { kind: 'normal', capMin: o.capMin, slots: slotsOf(o.capMin, o.sess) };
+  }
+  /* buildPlan: توزيع الجلسات. reserved: جلسات مفتوحة محجوزة في يوم معيّن (باقي جلسة جزئية). */
+  function buildPlan(subs, today, opts) {
+    var o = Object.assign({ days: 21, capMin: 180, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], sess: 45, subcap: 3, reserved: {}, examDates: {} }, opts || {});
+    var subsC = subs.map(function (s) { return Object.assign({}, s); });
+    var rem = {};
+    subsC.forEach(function (s) { rem[s.id] = remaining(s); });
+    var capSlots = slotsOf(o.capMin, o.sess);
+    var warn = cumulativeWarnings(subsC, today, capSlots, o.subcap);
+    var days = [];
+    for (var i = 0; i < o.days; i++) {
+      var date = addDays(today, i);
+      var shape = dayShape(date, o);
+      var capSl = Math.max(0, shape.slots - (o.reserved[date] || 0));
+      var active = subsC.filter(function (s) { return diffDays(date, s.exam) > 0 && rem[s.id] > 0; });
+      var used = {}, list = [], left = capSl;
+      order(active, date, o.subcap).forEach(function (s) {
+        if (diffDays(date, s.exam) === 1 && left > 0 && !used[s.id]) {
+          list.push({ subjectId: s.id, type: 'consolidate' });
+          rem[s.id]--; used[s.id] = 1; left--;
+        }
+      });
+      order(active, date, o.subcap).forEach(function (s) {
+        while (left > 0 && rem[s.id] > 0 && (used[s.id] || 0) < o.subcap) {
+          list.push({ subjectId: s.id, type: 'study' });
+          rem[s.id]--; used[s.id] = (used[s.id] || 0) + 1; left--;
+        }
+      });
+      days.push({ date: date, kind: shape.kind, capMin: shape.capMin, sessions: list, free: left });
+      var allDone = true;
+      subsC.forEach(function (s) { if (rem[s.id] > 0) allDone = false; });
+      if (allDone) break;
     }
-    days.push({d,kind,list,unused});
-    if(subjects.every(s=>remMap[s.id]===0) && days.length>3 && i>0 && subjects.every(s=>diffDays(d,s.exam)<=0))break;
+    return { days: days, rem: rem, warn: warn, opts: o };
   }
-  // مراجعة متباعدة: لمادة خلصت ساعاتها وامتحانها لسه بعيد، جلسة أو جلستين مراجعة قبل الامتحان
-  for(const s of subjects){
-    if(remMap[s.id]>0) continue;
-    const done=days.filter(x=>x.list.some(y=>y.s.id===s.id));
-    if(!done.length) continue;
-    const last=done[done.length-1].d;
-    const free=days.filter(x=>ctxDiff(last,x.d)>1 && ctxDiff(x.d,s.exam)>0 && ctxDiff(x.d,s.exam)>=2);
-    let added=0;
-    for(const x of free){
-      if(added>=2) break;
-      const capShow=x.kind==='عادي'?capMin:(x.kind==='احتياطي'?0:45);
-      const capSlots=Math.floor(capShow/sessMin);
-      if(x.list.length>=capSlots) continue;
-      x.list.push({s,t:'مراجعة'});
-      x.spaced=true;
-      added++;
+  /* applyReviews: بند ١٠.
+     - بتتولد تلقائي لما جلسات المادة تخلص.
+     - بتدخل مساحة فاضية بس (free>0)، فمبتزيحش جلسة لسه مخلصتش.
+     - مبعد الامتحان ولا يومه.
+     - الأولوية للجلسات اللي لسه مخلصتش والأقرب امتحانًا: التوزيع الأساسي بياخد المساحة الأول.
+     - العدد والتباعد: قابلين للتعديل من مكان واحد (maxReviews / reviewGap). */
+  function applyReviews(plan, subs, ctx) {
+    var c = Object.assign({ maxReviews: 2, reviewGap: 2, today: null, lastDone: {}, closer: {} }, ctx || {});
+    var added = [];
+    var finished = subs.filter(function (s) { return plan.rem[s.id] === 0 && c.lastDone[s.id]; });
+    finished.sort(function (a, b) {
+      var ea = diffDays(c.today, a.exam), eb = diffDays(c.today, b.exam);
+      if (ea !== eb) return ea - eb;
+      return a.id - b.id;
+    });
+    finished.forEach(function (s) {
+      var placed = 0, last = c.lastDone[s.id];
+      for (var i = 0; i < plan.days.length && placed < c.maxReviews; i++) {
+        var d = plan.days[i];
+        if (d.free <= 0) continue;
+        if (diffDays(d.date, s.exam) <= 0) break;
+        if (diffDays(last, d.date) < c.reviewGap) continue;
+        d.sessions.push({ subjectId: s.id, type: 'review' });
+        d.free--;
+        placed++;
+        last = d.date;
+        added.push({ subjectId: s.id, date: d.date });
+      }
+    });
+    return added;
+  }
+  return {
+    pad: pad, isoOf: isoOf, parseISO: parseISO, addDays: addDays, diffDays: diffDays,
+    slotsOf: slotsOf, daysBefore: daysBefore, remaining: remaining, urgency: urgency,
+    needNorm: needNorm, confPen: confPen, weakPen: weakPen, score: score, slack: slack,
+    order: order, cumulativeWarnings: cumulativeWarnings, dayShape: dayShape,
+    buildPlan: buildPlan, applyReviews: applyReviews
+  };
+})();
+if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
+/* ===== ENGINE END ===== */
+
+/* ===== APP START ===== */
+(function () {
+  var KEY = 'sp2.state.v1';
+  var TYPES = { study: 'مذاكرة', consolidate: 'تثبيت', review: 'مراجعة' };
+  var KINDS = { normal: 'عادي', light: 'خفيف', buffer: 'احتياطي', exam: 'امتحان' };
+  /* مقاسات القسمين لما الطالب يجاوب السؤال التالت (بند ٦ + جواب الجروب). */
+  var SPLIT = {
+    understanding: { a: 0.5, b: 0.5, breakMin: 25, breakText: '٢٠–٣٠ دقيقة', part2: 'تطبيق قصير' },
+    energy: { aMin: 15, breakMin: 45, breakText: '٤٥–٦٠ دقيقة', part2: 'الباقي' },
+    material: { a: 0.5, b: 0.5, breakMin: 30, breakText: '٣٠ دقيقة على الأقل', part2: 'مهمة تانية' }
+  };
+  var NEAR_EXAM_DAYS = 3;
+  var SHORT_START_MIN = 15;
+
+  var state = null, draft = null, tickHandle = null, cpHandle = null;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function now() { return Date.now(); }
+  function todayISO() { return ENG.isoOf(new Date()); }
+  function fmtDate(iso) { try { return new Date(iso + 'T00:00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return iso; } }
+  function fmtDateShort(iso) { try { return new Date(iso + 'T00:00:00').toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }); } catch (e) { return iso; } }
+  function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function uid(p) { return (p || 's') + '-' + Math.random().toString(36).slice(2, 9) + '-' + now().toString(36); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function mmss(min) { var t = Math.max(0, Math.round(min * 60)); return pad(Math.floor(t / 60)) + ':' + pad(t % 60); }
+
+  /* ---------- الحالة والتخزين ---------- */
+  function blankState() {
+    return {
+      v: 2,
+      settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0] },
+      subjects: [], sessions: [], plan: null,
+      demo: false,
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, sessionId: null }
+    };
+  }
+  function normalize(s) {
+    var base = blankState();
+    s.v = 2;
+    s.settings = Object.assign(base.settings, s.settings || {});
+    s.subjects = Array.isArray(s.subjects) ? s.subjects : [];
+    s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
+    s.ui = Object.assign(base.ui, s.ui || {});
+    s.ui.banner = null; s.ui.offer = null; s.ui.ask = null; s.ui.askNames = null;
+    s.subjects.forEach(function (x) {
+      if (!Array.isArray(x.weaknesses)) x.weaknesses = [];
+      if (!x.postpone) x.postpone = { count: 0, last: null };
+    });
+    s.sessions.forEach(function (ss) {
+      if (ss.state === 'running') { ss.state = 'frozen'; ss.frozenFrom = ss.checkpointAt || now(); }
+    });
+    if (s.ui.screen === 'session') {
+      var cur = s.sessions.filter(function (x) { return x.id === s.ui.sessionId; })[0];
+      if (!cur || cur.closed) { s.ui.screen = s.subjects.length ? 'home' : 'setup'; s.ui.sessionId = null; }
     }
+    if (!s.subjects.length) s.ui.screen = 'setup';
+    return s;
   }
-  return {days,remMap,warnings};
-}
-
-document.getElementById('run').onclick=()=>{
-  const subjects=[...document.querySelectorAll('.subj')].map((el,i)=>({
-    id:i+1,
-    name:el.querySelector('.sname').value||('مادة '+(i+1)),
-    exam:el.querySelector('.sexam').value,
-    total:+el.querySelector('.stotal').value||0,
-    done:+el.querySelector('.sdone').value||0,
-    conf:el.querySelector('.sconf').value?+el.querySelector('.sconf').value:null
-  })).filter(s=>s.exam);
-  const capMin=+document.getElementById('cap').value||180;
-  const sessMin=+document.getElementById('sess').value||45;
-  const subcap=+document.getElementById('subcap').value||3;
-  const today=todayISO();
-  const {days,remMap,warnings}=plan(subjects,today,capMin,sessMin,subcap);
-  const first=days.find(d=>d.list.length);
-  let html='';
-
-  if(first){
-    const s=first.list[0].s;
-    html+=`<div class="card next"><small>الجلسة الجاية</small>
-      <div class="big">${s.name} · ${first.list[0].t}</div>
-      <div>${sessMin} دقيقة · ${fmt(first.d)}</div></div>`;
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+    if (!raw) return blankState();
+    var s = null;
+    try { s = JSON.parse(raw); } catch (e) { s = null; }
+    if (!s || typeof s !== 'object' || !s.settings) return blankState();
+    return normalize(s);
   }
-  const totalNeed=subjects.reduce((a,s)=>a+Math.max(s.total-s.done,0),0);
-  const totalPlanned=days.reduce((a,d)=>a+d.list.length,0);
-  const short=subjects.filter(s=>remMap[s.id]>0);
-  const capHit=days.some(d=>{const c={};d.list.forEach(x=>c[x.s.name]=(c[x.s.name]||0)+1);return Object.values(c).some(v=>v>=subcap)});
-  const reason=capHit?'السبب: فيه سقف لعدد جلسات المادة في اليوم.':'السبب: يوم امتحان المادة نفسها مش محسوب ليها.';
-  html+=`<div class="card"><div style="margin-bottom:6px;font-weight:700">النتيجة</div>
-    ${short.length?short.map(s=>`<div class="warn">⚠ مش هتلحق تخلّص ${s.name} قبل امتحانها: ناقص ${remMap[s.id]} جلسة (حوالي ${remMap[s.id]*sessMin} دقيقة مذاكرة).</div>`).join(''):'<div class="ok">✔ تمام، كل المواد متغطية في الخطة.</div>'}
-    ${short.length?`<div style="font-size:13px;color:#9fb0c0">${reason}</div>
-    <div style="font-size:14px;margin-top:6px">تقدّر تعمل إيه: زوّد جلسة في اليوم، أو قلّل عدد جلسات ${short.map(s=>s.name).join(' و ')}.</div>`:''}
-    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · موزّع ${totalPlanned} جلسة${reviews?` · + ${reviews} مراجعة متباعدة`:''}</div>
-  </div>`;
-  html+='<div class="card"><div style="margin-bottom:8px;font-weight:700">الخطة</div>';
-  for(const d of days){
-    const body=d.list.length?d.list.map(x=>`<span class="sess">${x.s.name}: ${x.t}</span>`).join(' · '):'—';
-    html+=`<div class="day"><div>${fmt(d.d)}</div><div class="tag">${d.kind}</div><div style="flex:1;text-align:left">${body}${d.unused?` <small>(باقي ${d.unused} دقيقة مراجعة خفيفة)</small>`:''}</div></div>`;
-  }
-  html+='</div>';
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
-  document.getElementById('out').innerHTML=html;
-};
+  /* ---------- حسابات ---------- */
+  function subject(id) { return state.subjects.filter(function (s) { return s.id === id; })[0] || null; }
+  function isCarry(ss) { return !!ss.carry; }
+  function isPinned(ss) {
+    return !ss.closed && !isCarry(ss) && (ss.accMin > 0 || ss.pinned || ss.state === 'running' || ss.state === 'paused' || ss.state === 'frozen');
+  }
+  function closedList(id) { return state.sessions.filter(function (s) { return s.subjectId === id && s.closed && !isCarry(s); }); }
+  function closedCount(id) { return closedList(id).length; }
+  function openSessions(id) { return state.sessions.filter(function (s) { return s.subjectId === id && isPinned(s); }); }
+  function openWeak(id) { var s = subject(id); return s ? (s.weaknesses || []).filter(function (w) { return w.open; }).length : 0; }
+  function nextReview(id) {
+    var list = state.sessions.filter(function (s) { return s.subjectId === id && s.type === 'review' && !s.closed; });
+    list.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
+    return list.length ? list[0].day : null;
+  }
+  /* بند ٨ (جواب الجروب): الجلسة بتتحسب على اليوم اللي بدأت فيه. */
+  function attributionDay(ss) { return ss.startDay || ss.day; }
+  function minutesLeftToday() {
+    var today = todayISO(), logged = 0;
+    state.sessions.forEach(function (ss) {
+      if (attributionDay(ss) !== today) return;
+      (ss.log || []).forEach(function (l) { if (l.kind !== 'checkpoint') logged += l.min; });
+    });
+    return Math.max(0, Math.round(state.settings.capMin - logged));
+  }
+  /* جواب ٢: عدد الجلسات = جلسات النهارده المخططة اللي لسه مقفلتش. مش من الدقايق. */
+  function sessionsLeftToday() {
+    var today = todayISO();
+    return state.sessions.filter(function (ss) { return !ss.closed && !isCarry(ss) && ss.day === today; }).length;
+  }
+
+  /* ---------- توليد الخطة ---------- */
+  function settingsOpts() {
+    var st = state.settings;
+    return { capMin: st.capMin, sess: st.sess, subcap: st.subcap, lightMin: st.lightMin, bufferWeekday: st.bufferWeekday, lightWeekdays: st.lightWeekdays, days: 21 };
+  }
+  function engineSubs() {
+    return state.subjects.map(function (s) {
+      return {
+        id: s.id, name: s.name, exam: s.exam, total: s.total,
+        done: closedCount(s.id) + openSessions(s.id).length,
+        conf: (s.conf === '' || s.conf === null || s.conf === undefined) ? null : Number(s.conf),
+        weak: openWeak(s.id)
+      };
+    });
+  }
+  function describePlan(sessions) {
+    var map = {};
+    sessions.filter(function (s) { return !s.closed; }).forEach(function (s) {
+      var k = s.subjectId + '|' + (isCarry(s) ? 'carry' : s.type);
+      if (!map[k]) map[k] = [];
+      map[k].push(s.day);
+    });
+    Object.keys(map).forEach(function (k) { map[k].sort(); });
+    return map;
+  }
+  function diffPlans(before, after) {
+    var keys = {}, moves = [];
+    Object.keys(before).forEach(function (k) { keys[k] = 1; });
+    Object.keys(after).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var b = (before[k] || []).slice(), a = (after[k] || []).slice(), parts = k.split('|');
+      var name = (subject(parts[0]) || { name: 'مادة' }).name;
+      var type = parts[1] === 'carry' ? 'باقي جلسة' : (TYPES[parts[1]] || parts[1]);
+      var removed = [], added = [];
+      b.forEach(function (d) { var i = a.indexOf(d); if (i >= 0) a.splice(i, 1); else removed.push(d); });
+      added = a;
+      removed.forEach(function (d, i) {
+        if (added[i]) moves.push({ name: name, type: type, from: d, to: added[i] });
+        else moves.push({ name: name, type: type, from: d, to: null });
+      });
+      added.slice(removed.length).forEach(function (d) { moves.push({ name: name, type: type, from: null, to: d }); });
+    });
+    return moves;
+  }
+  function dayFreeSlots(date, plan) {
+    var meta = (plan.days.filter(function (d) { return d.date === date; })[0]) || null;
+    if (meta) return meta.free;
+    return 0;
+  }
+  function rebuild(keepUndo) {
+    var today = todayISO();
+    var subs = engineSubs();
+    if (!subs.length) { state.plan = null; return []; }
+    var before = describePlan(state.sessions);
+    var reserved = {}, examDates = {};
+    subs.forEach(function (s) { examDates[s.exam] = 1; });
+    state.sessions.forEach(function (ss) {
+      if (isPinned(ss) && ENG.diffDays(today, ss.day) >= 0) reserved[ss.day] = (reserved[ss.day] || 0) + 1;
+    });
+    var o = Object.assign(settingsOpts(), { reserved: reserved, examDates: examDates });
+    var plan = ENG.buildPlan(subs, today, o);
+    var lastDone = {};
+    state.sessions.forEach(function (ss) {
+      if (!ss.closed || isCarry(ss)) return;
+      var cur = lastDone[ss.subjectId];
+      if (!cur || ENG.diffDays(cur, ss.day) > 0) lastDone[ss.subjectId] = ss.day;
+    });
+    Object.keys(lastDone).forEach(function (k) { if (ENG.diffDays(today, lastDone[k]) < 0) lastDone[k] = today; });
+    var reviews = ENG.applyReviews(plan, subs, { today: today, lastDone: lastDone, maxReviews: 2, reviewGap: 2 });
+
+    /* ١) الجلسات المفتوحة (باقي جلسة متوقفة) تفضل في يومها */
+    var pinned = {};
+    state.sessions.forEach(function (ss) {
+      if (isPinned(ss) && ENG.diffDays(today, ss.day) >= 0) {
+        if (!pinned[ss.day]) pinned[ss.day] = [];
+        pinned[ss.day].push(ss);
+      }
+    });
+    var existing = {};
+    state.sessions.forEach(function (ss) {
+      if (ss.closed || isPinned(ss) || isCarry(ss)) return;
+      var k = ss.subjectId + '|' + ss.type + '|' + ss.day;
+      if (!existing[k]) existing[k] = [];
+      existing[k].push(ss);
+    });
+    var kept = [];
+    plan.days.forEach(function (d) {
+      (pinned[d.date] || []).forEach(function (ss) { ss.day = d.date; kept.push(ss); });
+      d.sessions.forEach(function (entry) {
+        var key = entry.subjectId + '|' + entry.type + '|' + d.date;
+        var bucket = existing[key];
+        var rec = (bucket && bucket.length) ? bucket.shift() : null;
+        if (rec) { rec.day = d.date; kept.push(rec); return; }
+        kept.push({
+          id: uid('ses'), subjectId: entry.subjectId, type: entry.type, minutes: state.settings.sess,
+          day: d.date, accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
+          startDay: null, endDay: null, afterBreak: false, log: []
+        });
+      });
+    });
+    /* ٢) البواقي (نص جلسة جزئية) تتوزع في أول مساحة فاضية قبل الامتحان */
+    state.sessions.forEach(function (ss) {
+      if (ss.closed || !isCarry(ss)) return;
+      ss.shortfall = false;
+      var placed = null;
+      for (var i = 0; i < plan.days.length; i++) {
+        var d = plan.days[i];
+        if (ENG.diffDays(d.date, ss.day) < 0) continue;
+        var sub = subject(ss.subjectId);
+        if (sub && ENG.diffDays(d.date, sub.exam) <= 0) break;
+        if (d.free > 0) { placed = d; break; }
+      }
+      if (placed) { placed.free--; ss.day = placed.date; }
+      else { ss.shortfall = true; }
+      kept.push(ss);
+    });
+    var keepIds = {};
+    kept.forEach(function (k) { keepIds[k.id] = 1; });
+    state.sessions.forEach(function (ss) {
+      if (ss.closed) { keepIds[ss.id] = 1; return; }
+      if (!keepIds[ss.id] && isPinned(ss)) { keepIds[ss.id] = 1; kept.push(ss); }
+    });
+    var next = state.sessions.filter(function (ss) { return keepIds[ss.id]; });
+    kept.forEach(function (k) { if (!next.filter(function (x) { return x.id === k.id; }).length) next.push(k); });
+    state.sessions = next;
+    state.plan = {
+      generatedAt: now(),
+      days: plan.days.map(function (d) { return { date: d.date, kind: d.kind, capMin: d.capMin, free: d.free }; }),
+      rem: plan.rem, warn: plan.warn, reviews: reviews
+    };
+    return diffPlans(before, describePlan(state.sessions));
+  }
+  function snapshot() { return { sessions: clone(state.sessions), plan: clone(state.plan) }; }
+  function restore(snap) { state.sessions = snap.sessions; state.plan = snap.plan; }
+
+  /* ---------- الجلسة والوقت ---------- */
+  function sessionById(id) { return state.sessions.filter(function (s) { return s.id === id; })[0] || null; }
+  function liveElapsed(ss) {
+    if (!ss) return 0;
+    if (ss.state === 'running' && ss.checkpointAt) return ss.accMin + Math.max(0, (now() - ss.checkpointAt) / 60000);
+    return ss.accMin;
+  }
+  function targetOf(ss) { return ss.shortTarget ? Math.min(ss.minutes, ss.shortTarget) : ss.minutes; }
+  function remainingMin(ss) { return Math.max(0, targetOf(ss) - liveElapsed(ss)); }
+  function checkpoint() {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss || ss.state !== 'running' || !ss.checkpointAt) return;
+    var delta = Math.max(0, (now() - ss.checkpointAt) / 60000);
+    ss.accMin = Math.min(ss.minutes, ss.accMin + delta);
+    ss.checkpointAt = now();
+    ss.log.push({ at: now(), min: Math.round(delta * 100) / 100, kind: 'checkpoint' });
+    save();
+  }
+  function startTicking() {
+    stopTicking();
+    tickHandle = setInterval(function () {
+      if (state.ui.screen !== 'session') return;
+      var ss = sessionById(state.ui.sessionId);
+      var el = document.getElementById('timer');
+      if (ss && el) el.textContent = mmss(remainingMin(ss));
+      var bar = document.getElementById('elapsed');
+      if (ss && bar) bar.textContent = 'معدّي ' + Math.round(liveElapsed(ss)) + ' من ' + targetOf(ss) + ' دقيقة';
+    }, 1000);
+    cpHandle = setInterval(function () {
+      var ss = sessionById(state.ui.sessionId);
+      if (ss && ss.state === 'running') checkpoint();
+    }, 30000);
+  }
+  function stopTicking() {
+    if (tickHandle) { clearInterval(tickHandle); tickHandle = null; }
+    if (cpHandle) { clearInterval(cpHandle); cpHandle = null; }
+  }
+  window.addEventListener('pagehide', function () { checkpoint(); save(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { checkpoint(); save(); } });
+
+  /* ---------- العدّاد ---------- */
+  function resetCounter(id) { var s = subject(id); if (s) { s.postpone.count = 0; s.postpone.last = todayISO(); } }
+  function bumpCounter(id) {
+    var s = subject(id);
+    if (!s) return 0;
+    s.postpone.count = (s.postpone.count || 0) + 1;
+    s.postpone.last = todayISO();
+    return s.postpone.count;
+  }
+
+  /* ---------- إنهاء الجلسة ---------- */
+  function startSession(id, shortStart) {
+    var ss = sessionById(id);
+    if (!ss) return;
+    if (!ss.startDay) ss.startDay = todayISO();
+    if (shortStart) ss.shortTarget = SHORT_START_MIN;
+    ss.state = 'running';
+    ss.checkpointAt = now();
+    ss.startedAt = ss.startedAt || now();
+    state.ui.sessionId = id;
+    state.ui.screen = 'session';
+    state.ui.offer = null;
+    save(); render(); startTicking();
+  }
+  function pauseSession() {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return;
+    checkpoint(); ss.state = 'paused'; save(); render();
+  }
+  function resumeSession() {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return;
+    ss.state = 'running'; ss.checkpointAt = now(); save(); render(); startTicking();
+  }
+  function afterLog(ss) {
+    var snap = snapshot();
+    var moves = rebuild(true);
+    state.ui.screen = 'home';
+    state.ui.sessionId = null;
+    state.ui.banner = moves.length ? { kind: 'moved', moves: moves, snap: snap } : null;
+    save(); render();
+  }
+  function finishDone() {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return;
+    var done = Math.min(ss.minutes, Math.max(ss.accMin, Math.round(liveElapsed(ss))));
+    if (ss.shortTarget && done >= ss.shortTarget) {
+      /* خلص بداية الـ١٥ دقيقة: الجلسة تفضل مفتوحة، والعدّاد يرجع صفر */
+      ss.accMin = done; ss.state = 'paused'; ss.checkpointAt = null; ss.shortTarget = null;
+      ss.log.push({ at: now(), min: done, kind: 'short-start' });
+      resetCounter(ss.subjectId);
+      afterLog(ss);
+      return;
+    }
+    ss.accMin = done; ss.closed = true; ss.state = 'closed'; ss.checkpointAt = null; ss.endDay = todayISO();
+    ss.log.push({ at: now(), min: done, kind: 'done' });
+    resetCounter(ss.subjectId);
+    afterLog(ss);
+  }
+  /* إغلاق جزئي: الدقايق تتسجل مرة واحدة، والباقي يرجع للخطة كدقايق مستقلة */
+  function closePartial(ss, done, kind) {
+    ss.accMin = done; ss.closed = true; ss.state = 'closed'; ss.checkpointAt = null;
+    ss.endDay = ss.endDay || todayISO();
+    ss.log.push({ at: now(), min: done, kind: kind || 'partial' });
+    var rest = ss.minutes - done;
+    if (rest > 0) {
+      state.sessions.push({
+        id: uid('ses'), subjectId: ss.subjectId, type: ss.type, minutes: rest, day: todayISO(),
+        accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
+        startDay: null, endDay: null, afterBreak: true, carry: true, fromSession: ss.id,
+        label: 'باقي جلسة', log: []
+      });
+    }
+    if (done * 2 >= ss.minutes) resetCounter(ss.subjectId);
+  }
+  function finishPartial(mins) {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return;
+    var done = Math.max(0, Math.min(ss.minutes, Math.round(mins === undefined ? liveElapsed(ss) : mins)));
+    closePartial(ss, done, 'partial');
+    afterLog(ss);
+  }
+  /* اليوم يقفل والجلسة لسه مفتوحة: تتحوّل جزئي تلقائي بالدقايق الفعلية */
+  function convertStaleSessions() {
+    var today = todayISO(), changed = false;
+    state.sessions.forEach(function (ss) {
+      if (ss.closed || !ss.startDay) return;
+      if (ENG.diffDays(ss.startDay, today) <= 0) return;
+      closePartial(ss, Math.round(ss.accMin), 'converted');
+      changed = true;
+    });
+    return changed;
+  }
+  /* كمّل بعدين: الجلسة تفضل مفتوحة متوقفة عند الدقيقة المحفوظة */
+  function finishStopped(mins) {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return;
+    var done = Math.max(0, Math.min(ss.minutes, Math.round(mins === undefined ? liveElapsed(ss) : mins)));
+    ss.accMin = done; ss.state = 'paused'; ss.checkpointAt = null; ss.pinned = true; ss.shortTarget = null;
+    ss.log.push({ at: now(), min: done, kind: 'stopped' });
+    afterLog(ss);
+  }
+
+  /* ---------- التأجيل (بند ٦) ---------- */
+  function alternativeSubject(excludeId) {
+    var subs = engineSubs().filter(function (s) { return s.id !== excludeId && ENG.remaining(s) > 0; });
+    if (!subs.length) return null;
+    var ord = ENG.order(subs, todayISO(), state.settings.subcap);
+    return ord.length ? subject(ord[0].id) : null;
+  }
+  function notThisOne(subjectId) {
+    var sub = subject(subjectId);
+    if (!sub) return;
+    var n = bumpCounter(subjectId);
+    state.ui.askNames = null;
+    if (n === 1) {
+      var alt = alternativeSubject(subjectId);
+      state.ui.offer = alt ? { kind: 'alternative', subjectId: alt.id, from: subjectId } : { kind: 'none', from: subjectId };
+      state.ui.ask = null;
+    } else if (n === 2) {
+      state.ui.offer = { kind: 'short', subjectId: subjectId };
+      state.ui.ask = null;
+    } else {
+      state.ui.offer = null;
+      state.ui.ask = { subjectId: subjectId };
+    }
+    save(); render();
+  }
+  function examClose(sub) { return ENG.diffDays(todayISO(), sub.exam) <= NEAR_EXAM_DAYS; }
+  function freeSlotsOn(date) {
+    var opts = Object.assign(settingsOpts(), { examDates: {} });
+    state.subjects.forEach(function (s) { opts.examDates[s.exam] = 1; });
+    var shape = ENG.dayShape(date, opts);
+    var used = state.sessions.filter(function (ss) { return !ss.closed && ss.day === date; }).length;
+    return Math.max(0, shape.slots - used);
+  }
+  function applySplit(answer, names) {
+    var sub = subject(state.ui.ask.subjectId);
+    var rule = SPLIT[answer] || SPLIT.understanding;
+    var ss = state.sessions.filter(function (s) { return s.subjectId === sub.id && !s.closed; })[0];
+    if (!ss) { state.ui.ask = null; save(); render(); return null; }
+    var total = ss.minutes;
+    var a = rule.aMin ? Math.min(total - 5, rule.aMin) : Math.max(5, Math.round(total * rule.a));
+    var b = total - a;
+    ss.minutes = a;
+    ss.pinned = true;
+    ss.label = (answer === 'understanding') ? 'شرح أو مثال' : (answer === 'energy' ? 'بداية قصيرة' : (names && names[0] ? names[0] : 'جزء أول'));
+    ss.group = ss.group || ss.id;
+    var part2 = {
+      id: uid('ses'), subjectId: sub.id, type: ss.type, minutes: b, day: todayISO(),
+      accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
+      startDay: null, endDay: null, afterBreak: true, breakMin: rule.breakMin, breakText: rule.breakText,
+      pinned: true, group: ss.group, splitOf: ss.id, label: (names && names[1]) ? names[1] : rule.part2, log: []
+    };
+    /* لو الامتحان قريب: القسمين في نفس اليوم ومفيش نقل لليوم اللي بعده */
+    var free = freeSlotsOn(todayISO());
+    if (free > 0) {
+      part2.day = todayISO();
+    } else if (examClose(sub)) {
+      part2.carry = true;
+      part2.shortfall = true;
+      part2.day = todayISO();
+      part2.label = (part2.label || '') + ' (ناقص)';
+    } else {
+      part2.day = ENG.addDays(todayISO(), 1);
+    }
+    state.sessions.push(part2);
+    resetCounter(sub.id);
+    state.ui.ask = null; state.ui.offer = null; state.ui.askNames = null;
+    rebuild(false);
+    save(); render();
+    return ss.id;
+  }
+  function startDemo() {
+    state = blankState();
+    state.demo = true;
+    var t = todayISO();
+    state.settings.capMin = 180;
+    state.subjects = [
+      { id: 'demo-1', name: 'رياضة ٢ (تجربة)', exam: ENG.addDays(t, 5), total: 8, conf: 2, weaknesses: [{ id: uid('w'), text: 'التكامل بالتعويض', open: true }], postpone: { count: 0, last: null } },
+      { id: 'demo-2', name: 'فيزيا (تجربة)', exam: ENG.addDays(t, 12), total: 10, conf: 3, weaknesses: [], postpone: { count: 0, last: null } },
+      { id: 'demo-3', name: 'تفاضل (تجربة)', exam: ENG.addDays(t, 20), total: 12, conf: 4, weaknesses: [], postpone: { count: 0, last: null } }
+    ];
+    state.sessions = [];
+    state.ui.screen = 'home';
+    rebuild(false); save(); render();
+  }
+
+  /* ---------- الشاشات ---------- */
+  function navBar() {
+    var items = [['home', 'البيت'], ['plan', 'الخطة'], ['subjects', 'المواد'], ['more', 'إعدادات']];
+    return items.map(function (it) {
+      return '<button data-act="nav" data-screen="' + it[0] + '" class="' + (state.ui.screen === it[0] ? 'on' : '') + '">' + it[1] + '</button>';
+    }).join('');
+  }
+  function demoHTML() {
+    if (!state.demo) return '';
+    return '<div class="banner" style="background:#3a2f16;border-color:#5a4a20"><b>وضع التجربة</b>' +
+      '<div class="small">دي مواد تجريبية مش خطتك. مفيش حاجة منها بتتحفظ في خطتك الحقيقية.</div>' +
+      '<div class="acts"><button class="ghost" data-act="exit-demo">ابدأ خطتي</button></div></div>';
+  }
+  function bannerHTML() {
+    var b = state.ui.banner;
+    if (!b || b.kind !== 'moved') return '';
+    var lines = b.moves.slice(0, 4).map(function (m) {
+      if (m.from && m.to) return esc(m.name) + ' (' + esc(m.type) + ') اتنقلت من ' + fmtDateShort(m.from) + ' لـ' + fmtDateShort(m.to);
+      if (m.to) return esc(m.name) + ' (' + esc(m.type) + ') اتضافت ' + fmtDateShort(m.to);
+      return esc(m.name) + ' (' + esc(m.type) + ') اتشالت من ' + fmtDateShort(m.from);
+    });
+    if (b.moves.length > 4) lines.push('و' + (b.moves.length - 4) + ' حركة كمان');
+    return '<div class="banner"><b>التوزيع اتغيّر بعد اللي سجلته</b>' +
+      lines.map(function (l) { return '<div class="small">• ' + l + '</div>'; }).join('') +
+      '<div class="acts"><button class="ghost" data-act="undo">رجّع التوزيع القديم</button>' +
+      '<button class="ghost" data-act="dismiss">تمام</button></div></div>';
+  }
+  function screenSetup() {
+    var st = state.settings;
+    var rows = (draft.subjects || []).map(function (s, i) {
+      return '<div class="list">' +
+        '<label>اسم المادة</label><input data-draft="name" data-i="' + i + '" value="' + esc(s.name) + '" placeholder="مثال: رياضة ٢">' +
+        '<div class="row"><div><label>معاد الامتحان</label><input data-draft="exam" data-i="' + i + '" type="date" value="' + esc(s.exam) + '"></div>' +
+        '<div><label>جلسات محتاجة</label><input data-draft="total" data-i="' + i + '" type="number" min="1" value="' + esc(s.total) + '"></div></div>' +
+        '<div class="row"><div><label>ثقتك ١–٥ (اختياري)</label><input data-draft="conf" data-i="' + i + '" type="number" min="1" max="5" value="' + esc(s.conf) + '" placeholder="—"></div>' +
+        '<div><label>&nbsp;</label><button class="ghost" data-act="del-subject" data-i="' + i + '">امسح المادة</button></div></div></div>';
+    }).join('');
+    return '<h1>مساعد المذاكرة</h1><p class="sub">الإعداد: المواد ومواعيد الامتحانات، سقف اليوم، ومدة الجلسة.</p>' +
+      '<div class="card"><h2>ابدأ بمادة واحدة</h2><p class="small">اسم المادة، معاد الامتحان، وعدد الجلسات اللي محتاجها.</p>' +
+      '<button class="ghost" data-act="demo">جرّب بمواد تجريبية</button></div>' +
+      '<div class="card">' + rows + '<button class="ghost" data-act="add-subject">+ مادة</button></div>' +
+      '<div class="card"><h2>الإعدادات</h2>' +
+      '<label>سقف اليوم (دقيقة)</label><input id="capMin" type="number" min="15" step="15" value="' + st.capMin + '">' +
+      '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
+      [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (st.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
+      '</select><button data-act="save-setup">احفظ وابدأ</button></div>';
+  }
+  function cardFor(ss, sub, opts) {
+    opts = opts || {};
+    var rem = Math.round(remainingMin(ss));
+    var title = sub.name + (ss.label ? ' · ' + ss.label : '');
+    var html = '<div class="card hero">' +
+      '<div class="muted">' + (opts.kicker || (TYPES[ss.type] || ss.type)) +
+      (ss.accMin > 0 && !ss.closed ? ' · باقي جلسة' : '') + (ss.carry ? ' · باقي جلسة' : '') +
+      (ss.afterBreak ? ' · بعد راحة' : '') + '</div>' +
+      '<div class="big">' + esc(title) + '</div>' +
+      '<div class="small">' + rem + ' دقيقة' + (ss.accMin > 0 ? ' (من ' + ss.minutes + ')' : '') + '</div>' +
+      (ss.afterBreak && ss.breakMin ? '<div class="small">راحة ' + esc(ss.breakText || (ss.breakMin + ' دقيقة')) + ' قبلها</div>' : '') +
+      '<div class="small">' + esc(reasonLine(sub)) + '</div>';
+    html += opts.buttons;
+    return html + '</div>';
+  }
+  function screenHome() {
+    var ss = nextSession();
+    var sub = ss ? subject(ss.subjectId) : null;
+    var html = '<h1>مساعد المذاكرة</h1>' + demoHTML() + bannerHTML();
+    if (!ss || !sub) {
+      return html + '<div class="card"><h2>مفيش جلسات مفتوحة</h2><p class="muted">كل اللي في الخطة خلص. تقدر تعدّل المواد من شاشة المواد.</p></div>';
+    }
+    var offer = state.ui.offer, ask = state.ui.ask;
+    if (state.ui.askNames) {
+      var an = state.ui.askNames;
+      html += '<div class="card hero"><h2>اسم المهمتين</h2><p class="small">اكتب اسم كل جزء عشان يبقى مهمة معروفة، مش دقايق بس.</p>' +
+        '<label>الجزء الأول</label><input id="part1name" value="' + esc(an.part1 || 'الجزء الأول') + '">' +
+        '<label>الجزء التاني</label><input id="part2name" value="' + esc(an.part2 || 'الجزء التاني') + '">' +
+        '<button data-act="split-named" data-start="1">اقسم وابدأ</button>' +
+        '<button class="ghost" data-act="split-named">اقسم من غير ما أبدأ</button>' +
+        '<button class="ghost" data-act="dismiss">رجوع</button></div>';
+      return html;
+    }
+    if (ask) {
+      return html + '<div class="card hero"><h2>سؤال واحد قبل ما نقسّم الجلسة</h2><p class="muted">إيه اللي مأثر أكتر دلوقتي؟</p>' +
+        '<button class="ghost" data-act="split" data-answer="understanding">مش فاهم المادة</button>' +
+        '<button class="ghost" data-act="split" data-answer="energy">طاقتي مش مساعداني</button>' +
+        '<button class="ghost" data-act="split" data-answer="material">المادة نفسها تقيلة</button></div>';
+    }
+    if (offer && offer.kind === 'alternative') {
+      var alt = subject(offer.subjectId);
+      var altSess = state.sessions.filter(function (s) { return s.subjectId === alt.id && !s.closed; })[0];
+      return html + (altSess ? cardFor(altSess, alt, {
+        kicker: 'البديل الوحيد',
+        buttons: '<button data-act="start" data-id="' + altSess.id + '">ابدأ ' + Math.round(remainingMin(altSess)) + ' دقيقة</button>' +
+          '<button class="ghost" data-act="dismiss">رجوع</button>'
+      }) : '<div class="card"><div class="big">' + esc(alt.name) + '</div><div class="small">مفيش جلسة جاهزة للمادة دي.</div><button class="ghost" data-act="dismiss">رجوع</button></div>');
+    }
+    if (offer && offer.kind === 'short') {
+      return html + cardFor(ss, sub, {
+        kicker: 'بداية قصيرة',
+        buttons: '<button data-act="start-short" data-id="' + ss.id + '">ابدأ ' + SHORT_START_MIN + ' دقيقة</button>' +
+          '<button class="ghost" data-act="dismiss">رجوع</button>'
+      });
+    }
+    if (offer && offer.kind === 'none') {
+      return html + cardFor(ss, sub, {
+        kicker: 'مفيش بديل',
+        buttons: '<button data-act="start" data-id="' + ss.id + '">ابدأ ' + Math.round(remainingMin(ss)) + ' دقيقة</button>' +
+          '<button class="ghost" data-act="dismiss">تمام</button>'
+      });
+    }
+    html += cardFor(ss, sub, {
+      buttons: '<button data-act="start" data-id="' + ss.id + '">ابدأ</button>' +
+        '<button class="ghost" data-act="not-now" data-id="' + sub.id + '">مش دي دلوقتي</button>'
+    });
+    html += '<div class="card"><div class="muted">فاضل النهارده</div>' +
+      '<div class="big">' + minutesLeftToday() + ' دقيقة</div>' +
+      '<div class="small">من سقف ' + state.settings.capMin + ' دقيقة</div>' +
+      '<div class="small">' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
+    return html;
+  }
+  function screenSession() {
+    var ss = sessionById(state.ui.sessionId);
+    if (!ss) return '<div class="card">مفيش جلسة مفتوحة.</div>';
+    var sub = subject(ss.subjectId);
+    var frozen = ss.state === 'frozen';
+    var html = '<h1>' + esc(sub.name) + '</h1><p class="sub">' + esc(TYPES[ss.type] || ss.type) +
+      (ss.label ? ' · ' + esc(ss.label) : '') + '</p>';
+    html += '<div class="card hero"><div class="timer" id="timer">' + mmss(remainingMin(ss)) + '</div>' +
+      '<div class="small" id="elapsed" style="text-align:center">معدّي ' + Math.round(liveElapsed(ss)) + ' من ' + targetOf(ss) + ' دقيقة</div>';
+    if (frozen) {
+      html += '<div class="banner" style="margin-top:12px">التطبيق اتقفل والجلسة وقفت عند آخر حفظ (' + mmss(remainingMin(ss)) + ' فاضل). الوقت اللي التطبيق كان مقفول مش محسوب.</div>' +
+        '<button data-act="resume">كمّل من هنا</button>' +
+        '<button class="ghost" data-act="partial">جزئي (يقفل الجلسة ويرجّع الباقي للخطة)</button>' +
+        '<button class="ghost" data-act="stopped">كمّل بعدين (يسيبها مفتوحة)</button>';
+    } else {
+      if (ss.state === 'running') html += '<button class="ghost" data-act="pause">وقّف مؤقت</button>';
+      else html += '<button data-act="resume">كمّل</button>';
+      html += '<button class="alt" data-act="done">' + (ss.shortTarget ? 'خلصت الـ' + SHORT_START_MIN + ' دقيقة' : 'خلصت') + '</button>' +
+        '<button class="ghost" data-act="partial">جزئي</button>' +
+        '<button class="ghost" data-act="stopped">كمّل بعدين</button>';
+    }
+    return html + '</div>';
+  }
+  function screenPlan() {
+    var today = todayISO(), days = [], html = '<h1>الخطة</h1><p class="sub">أسبوع من النهارده. نوع كل يوم وجلساته.</p>' + demoHTML() + bannerHTML();
+    for (var i = 0; i < 7; i++) days.push(ENG.addDays(today, i));
+    html += '<div class="card">';
+    days.forEach(function (d) {
+      var meta = (state.plan && state.plan.days.filter(function (x) { return x.date === d; })[0]) || { kind: 'normal' };
+      var list = state.sessions.filter(function (s) { return s.day === d && (!s.closed || s.accMin > 0); });
+      var chips = list.map(function (s) {
+        var sub = subject(s.subjectId);
+        var cls = s.type === 'review' ? 'review' : (s.type === 'consolidate' ? 'consolidate' : (s.accMin > 0 ? 'open' : ''));
+        var label = esc(sub ? sub.name : '—') + ' · ' + (s.carry ? 'باقي جلسة' : (TYPES[s.type] || s.type));
+        if (s.label) label += ' · ' + esc(s.label);
+        if (s.accMin > 0 && !s.closed) label += ' · باقي ' + Math.round(remainingMin(s)) + 'د';
+        if (s.shortfall) label += ' · ناقص';
+        return '<span class="chip ' + cls + '">' + label + '</span>';
+      }).join('');
+      html += '<div class="day"><div class="dayname">' + fmtDate(d) + '<div class="tag">' + (KINDS[meta.kind] || 'عادي') + '</div></div>' +
+        '<div class="chips">' + (chips || '<span class="muted">مفيش جلسات</span>') + '</div></div>';
+    });
+    html += '</div>';
+    var short = state.sessions.filter(function (s) { return s.shortfall && !s.closed; });
+    if (short.length) {
+      html += '<div class="card"><h2>ناقص</h2>' + short.map(function (s) {
+        return '<div class="warn">' + esc((subject(s.subjectId) || { name: '' }).name) + ': ' + s.minutes + ' دقيقة مش لاقية مساحة قبل الامتحان.</div>';
+      }).join('') + '</div>';
+    }
+    if (state.plan && state.plan.warn && state.plan.warn.length) {
+      html += '<div class="card"><h2>تحذير</h2>' + state.plan.warn.map(function (w) {
+        return '<div class="warn">مش هتلحق كل حاجة قبل ' + fmtDate(w.exam) + ': محتاج ' + w.required + ' جلسة والسعة ' + w.capacity + '.</div>';
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+  function screenSubjects() {
+    var html = '<h1>المواد</h1><p class="sub">التغطية، نقاط الضعف المفتوحة، المراجعة الجاية، ومعاد الامتحان.</p>';
+    if (!state.subjects.length) return html + '<div class="card muted">مفيش مواد. ضيفها من الإعدادات.</div>';
+    state.subjects.forEach(function (s) {
+      var done = closedCount(s.id), cov = s.total ? Math.round(100 * done / s.total) : 0;
+      var rev = nextReview(s.id);
+      var weak = (s.weaknesses || []).filter(function (w) { return w.open; });
+      var handled = (s.weaknesses || []).filter(function (w) { return !w.open; });
+      html += '<div class="card"><div class="big">' + esc(s.name) + '</div>' +
+        '<div class="small">التغطية: ' + done + ' من ' + s.total + ' جلسة (' + cov + '%)</div>' +
+        '<div class="small">المراجعة الجاية: ' + (rev ? fmtDate(rev) : 'مفيش') + '</div>' +
+        '<div class="small">مرات التأجيل: ' + ((s.postpone && s.postpone.count) || 0) + '</div>' +
+        '<label>معاد الامتحان</label><input data-sub-exam="' + s.id + '" type="date" value="' + esc(s.exam) + '">' +
+        '<button class="ghost" data-act="save-exam" data-id="' + s.id + '">احفظ معاد الامتحان</button>' +
+        '<label>جلسات محتاجة (مش أقل من ' + done + ' المخلصين)</label><input data-sub-total="' + s.id + '" type="number" min="' + done + '" value="' + s.total + '">' +
+        '<button class="ghost" data-act="save-total" data-id="' + s.id + '">احفظ عدد الجلسات</button>' +
+        '<label>نقاط الضعف المفتوحة (' + weak.length + ')</label>' +
+        (weak.length ? weak.map(function (w) {
+          return '<div class="list" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>' + esc(w.text) + '</span>' +
+            '<button class="ghost" style="width:auto;margin:0;padding:6px 10px;font-size:13px" data-act="close-weak" data-id="' + s.id + '" data-w="' + w.id + '">اتظبطت</button></div>';
+        }).join('') : '<div class="muted">مفيش</div>') +
+        (handled.length ? '<div class="small">اتظبطت قبل كده: ' + handled.length + '</div>' : '') +
+        '<div class="row"><div><input id="weak-' + s.id + '" placeholder="نقطة ضعف جديدة"></div>' +
+        '<div style="flex:0 0 96px"><button class="ghost" data-act="add-weak" data-id="' + s.id + '">ضيف</button></div></div></div>';
+    });
+    return html;
+  }
+  function screenMore() {
+    return '<h1>إعدادات</h1><p class="sub">التصدير والاستيراد، وسقف اليوم ومدة الجلسة.</p>' +
+      '<div class="card"><h2>الإعدادات</h2>' +
+      '<label>سقف اليوم (دقيقة)</label><input id="capMin" type="number" min="15" step="15" value="' + state.settings.capMin + '">' +
+      '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
+      [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (state.settings.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
+      '</select><button data-act="save-settings">احفظ الإعدادات</button></div>' +
+      '<div class="card"><h2>تصدير</h2><p class="small">ملف واحد فيه كل حاجة: المواد، الجلسات، والسجل.</p>' +
+      '<button data-act="export">صدّر ملف</button>' +
+      '<label>أو انسخ النص ده واحفظه</label><textarea id="exportText" readonly></textarea></div>' +
+      '<div class="card"><h2>استيراد</h2>' +
+      '<label>اختار ملف</label><input id="importFile" type="file" accept="application/json,.json">' +
+      '<label>أو الزق نص الملف</label><textarea id="importText" placeholder=\'{"v":2,...}\'></textarea>' +
+      '<button data-act="import-text">استورد من النص</button><div id="importMsg" class="small"></div></div>' +
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+  }
+  function render() {
+    var app = document.getElementById('app'), nav = document.getElementById('nav'), s = state.ui.screen;
+    if (s === 'setup') { app.innerHTML = screenSetup(); nav.innerHTML = ''; return; }
+    if (s === 'session') { app.innerHTML = screenSession(); nav.innerHTML = ''; return; }
+    if (s === 'plan') app.innerHTML = screenPlan();
+    else if (s === 'subjects') app.innerHTML = screenSubjects();
+    else if (s === 'more') app.innerHTML = screenMore();
+    else app.innerHTML = screenHome();
+    nav.innerHTML = navBar();
+    if (s === 'more') { var t = document.getElementById('exportText'); if (t) t.value = JSON.stringify(state, null, 2); }
+  }
+
+  /* ---------- الجلسة الجاية ---------- */
+  function reasonLine(sub) {
+    var done = closedCount(sub.id), total = sub.total, left = Math.max(total - done, 0);
+    var d = ENG.diffDays(todayISO(), sub.exam);
+    var when = d <= 0 ? 'امتحانها النهارده' : (d === 1 ? 'امتحانها بكرة' : 'امتحانها ' + fmtDateShort(sub.exam));
+    if (left <= 0) return 'خلصت ' + done + ' من ' + total + '، و' + when;
+    return 'خلصت ' + done + ' من ' + total + '، فاضل ' + left + ' قبل ' + when;
+  }
+  function nextSession() {
+    var today = todayISO();
+    var list = state.sessions.filter(function (s) { return !s.closed; });
+    list.sort(function (a, b) {
+      var da = a.day < today ? today : a.day, db = b.day < today ? today : b.day;
+      if (da !== db) return da < db ? -1 : 1;
+      var pa = (a.accMin > 0 ? 0 : (a.carry ? 1 : 2)), pb = (b.accMin > 0 ? 0 : (b.carry ? 1 : 2));
+      if (pa !== pb) return pa - pb;
+      return 0;
+    });
+    return list.length ? list[0] : null;
+  }
+
+  /* ---------- الأحداث ---------- */
+  function readDraft() {
+    if (!draft) return;
+    document.querySelectorAll('[data-draft]').forEach(function (el) {
+      var i = Number(el.getAttribute('data-i')), f = el.getAttribute('data-draft');
+      if (draft.subjects[i]) draft.subjects[i][f] = el.value;
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    if (act === 'nav') {
+      checkpoint();
+      state.ui.screen = el.getAttribute('data-screen');
+      state.ui.banner = null; state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null;
+      save(); render(); return;
+    }
+    if (act === 'add-subject') {
+      readDraft();
+      draft.subjects.push({ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' });
+      render(); return;
+    }
+    if (act === 'del-subject') { readDraft(); draft.subjects.splice(Number(el.getAttribute('data-i')), 1); render(); return; }
+    if (act === 'save-setup') {
+      readDraft();
+      var subs = draft.subjects.filter(function (s) { return (s.name || '').trim() && s.exam && Number(s.total) > 0; });
+      if (!subs.length) { alert('محتاج مادة واحدة على الأقل بمعاد امتحان وعدد جلسات.'); return; }
+      state.settings.capMin = Number(document.getElementById('capMin').value) || 180;
+      state.settings.sess = Number(document.getElementById('sess').value) || 45;
+      state.subjects = subs.map(function (s, i) {
+        return {
+          id: 'sub-' + (i + 1) + '-' + Math.random().toString(36).slice(2, 6),
+          name: s.name.trim(), exam: s.exam, total: Math.max(1, Number(s.total)),
+          conf: s.conf === '' ? null : Number(s.conf), weaknesses: [], postpone: { count: 0, last: null }
+        };
+      });
+      state.sessions = [];
+      state.ui.screen = 'home';
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'start') { startSession(el.getAttribute('data-id'), false); return; }
+    if (act === 'start-short') { startSession(el.getAttribute('data-id'), true); return; }
+    if (act === 'pause') { pauseSession(); return; }
+    if (act === 'resume') { resumeSession(); return; }
+    if (act === 'done') { finishDone(); return; }
+    if (act === 'partial') { finishPartial(); return; }
+    if (act === 'stopped') { finishStopped(); return; }
+    if (act === 'not-now') { notThisOne(el.getAttribute('data-id')); return; }
+    if (act === 'split') {
+      var answer = el.getAttribute('data-answer');
+      if (answer === 'material') {
+        state.ui.askNames = { answer: 'material', part1: '', part2: '' };
+        save(); render(); return;
+      }
+      applySplit(answer, null); return;
+    }
+    if (act === 'split-named') {
+      var p1 = document.getElementById('part1name'), p2 = document.getElementById('part2name');
+      var n1 = (p1 && p1.value.trim()) || 'الجزء الأول', n2 = (p2 && p2.value.trim()) || 'الجزء التاني';
+      var firstId = applySplit('material', [n1, n2]);
+      if (el.getAttribute('data-start') && firstId) startSession(firstId, false);
+      return;
+    }
+    if (act === 'demo') { startDemo(); return; }
+    if (act === 'exit-demo') {
+      if (!confirm('هتخرج من وضع التجربة وتفقد بياناتها، وتبدأ خطتك الحقيقية. تمام؟')) return;
+      state = blankState();
+      draft = { subjects: [{ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' }] };
+      save(); render(); return;
+    }
+    if (act === 'dismiss') { state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null; state.ui.banner = null; save(); render(); return; }
+    if (act === 'undo') { if (state.ui.banner && state.ui.banner.snap) restore(state.ui.banner.snap); state.ui.banner = null; save(); render(); return; }
+    if (act === 'save-settings') {
+      state.settings.capMin = Number(document.getElementById('capMin').value) || state.settings.capMin;
+      state.settings.sess = Number(document.getElementById('sess').value) || state.settings.sess;
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'save-exam') {
+      var id = el.getAttribute('data-id'), inp = document.querySelector('[data-sub-exam="' + id + '"]'), sub = subject(id);
+      if (sub && inp && inp.value) { sub.exam = inp.value; rebuild(false); save(); render(); }
+      return;
+    }
+    if (act === 'save-total') {
+      var tid = el.getAttribute('data-id'), tin = document.querySelector('[data-sub-total="' + tid + '"]'), tsub = subject(tid);
+      var floor = closedCount(tid), want = Number(tin ? tin.value : 0);
+      if (!isFinite(want) || want < floor) { alert('مينفعش أقل من ' + floor + ' جلسة خلصتها بالفعل.'); want = floor; if (tin) tin.value = String(floor); }
+      tsub.total = Math.max(floor, Math.round(want));
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'add-weak') {
+      var sid = el.getAttribute('data-id'), w = document.getElementById('weak-' + sid);
+      if (w && w.value.trim()) { subject(sid).weaknesses.push({ id: uid('w'), text: w.value.trim(), open: true }); rebuild(false); save(); render(); }
+      return;
+    }
+    if (act === 'close-weak') {
+      var s2 = subject(el.getAttribute('data-id')), wid = el.getAttribute('data-w');
+      s2.weaknesses.forEach(function (w) { if (w.id === wid) { w.open = false; w.handledAt = todayISO(); } });
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'export') {
+      var text = JSON.stringify(state, null, 2);
+      try {
+        var blob = new Blob([text], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'study-planner-' + todayISO() + '.json';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      } catch (err) {}
+      var t2 = document.getElementById('exportText');
+      if (t2) t2.value = text;
+      return;
+    }
+    if (act === 'import-text') { var box = document.getElementById('importText'); doImport(box ? box.value : ''); return; }
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'importFile') {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () { doImport(String(r.result || '')); };
+      r.readAsText(f);
+    }
+  });
+  function loadFromObject(obj) {
+    var s = blankState();
+    s.settings = Object.assign(s.settings, obj.settings || {});
+    s.subjects = (obj.subjects || []).map(function (x) {
+      return {
+        id: x.id || uid('sub'), name: x.name || 'مادة', exam: x.exam, total: Number(x.total) || 1,
+        conf: (x.conf === undefined ? null : x.conf), weaknesses: x.weaknesses || [],
+        postpone: x.postpone || { count: 0, last: null }
+      };
+    });
+    s.sessions = (obj.sessions || []).map(function (x) {
+      return Object.assign({
+        id: uid('ses'), subjectId: '', type: 'study', minutes: s.settings.sess, day: todayISO(),
+        accMin: 0, closed: false, state: 'planned', log: []
+      }, x);
+    });
+    s.plan = obj.plan || null;
+    s.ui.screen = 'more';
+    return s;
+  }
+  function doImport(text) {
+    var obj = null;
+    try { obj = JSON.parse(text); } catch (e) { obj = null; }
+    if (!obj || !obj.settings || !Array.isArray(obj.subjects)) {
+      var bad = document.getElementById('importMsg');
+      if (bad) bad.innerHTML = '<span class="warn">الملف مش ملف نسخة صالحة.</span>';
+      return;
+    }
+    state = loadFromObject(obj);
+    save(); render();
+    var m2 = document.getElementById('importMsg');
+    if (m2) m2.innerHTML = '<span class="ok">تم الاستيراد: ' + state.subjects.length + ' مادة، ' + state.sessions.length + ' جلسة.</span>';
+  }
+
+  /* ---------- الإقلاع ---------- */
+  function boot() {
+    state = load();
+    draft = {
+      subjects: state.subjects.length
+        ? state.subjects.map(function (s) { return { name: s.name, exam: s.exam, total: s.total, conf: s.conf === null ? '' : s.conf }; })
+        : [{ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' }]
+    };
+    if (convertStaleSessions()) { state.ui.screen = 'home'; state.ui.sessionId = null; state.ui.banner = null; rebuild(false); }
+    if (state.subjects.length && !state.plan) rebuild(false);
+    if (state.ui.screen === 'session') {
+      var ss = sessionById(state.ui.sessionId);
+      if (ss && ss.state === 'running') startTicking();
+    }
+    save(); render();
+    window.__sp = {
+      state: function () { return state; }, save: save, rebuild: rebuild, checkpoint: checkpoint,
+      start: startSession, done: finishDone, partial: finishPartial, stopped: finishStopped,
+      notNow: notThisOne, split: applySplit, next: nextSession,
+      leftToday: function () { return { minutes: minutesLeftToday(), sessions: sessionsLeftToday() }; },
+      closedCount: closedCount, freeSlotsOn: freeSlotsOn
+    };
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+
+/* ===== APP END ===== */
 </script>
 </body>
 </html>
