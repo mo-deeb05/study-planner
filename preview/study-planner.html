@@ -153,12 +153,12 @@ document.getElementById('run').onclick=()=>{
   const totalPlanned=days.reduce((a,d)=>a+d.list.length,0);
   const short=subjects.filter(s=>remMap[s.id]>0);
   const capHit=days.some(d=>{const c={};d.list.forEach(x=>c[x.s.name]=(c[x.s.name]||0)+1);return Object.values(c).some(v=>v>=subcap)});
-  const reason=capHit?'السبب: فيه سقف لعدد جلسات المادة في اليوم.':'السبب: أيام الامتحانات بتقلل الوقت المتاح.';
+  const reason=capHit?'السبب: فيه سقف لعدد جلسات المادة في اليوم.':'السبب: يوم امتحان المادة نفسها مش محسوب ليها.';
   html+=`<div class="card"><div style="margin-bottom:6px;font-weight:700">النتيجة</div>
     ${short.length?short.map(s=>`<div class="warn">⚠ مش هتلحق تخلّص ${s.name} قبل امتحانها: ناقص ${remMap[s.id]} جلسة (حوالي ${remMap[s.id]*sessMin} دقيقة مذاكرة).</div>`).join(''):'<div class="ok">✔ تمام، كل المواد متغطية في الخطة.</div>'}
     ${short.length?`<div style="font-size:13px;color:#9fb0c0">${reason}</div>
     <div style="font-size:14px;margin-top:6px">تقدّر تعمل إيه: زوّد جلسة في اليوم، أو قلّل عدد جلسات ${short.map(s=>s.name).join(' و ')}.</div>`:''}
-    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · اتخطط ${totalPlanned} جلسة${warnings.length?' · قبل التوزيع كان باين إن الوقت ضيّق':''}</div>
+    <div style="margin-top:8px;font-size:13px;color:#9fb0c0">مطلوب ${totalNeed} جلسة · اتخطط ${totalPlanned} جلسة</div>
   </div>`;
   html+='<div class="card"><div style="margin-bottom:8px;font-weight:700">الخطة</div>';
   for(const d of days){
