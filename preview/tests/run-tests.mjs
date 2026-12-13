@@ -428,6 +428,47 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
+  /* ===== ١٠د) التنقل بين الأسابيع ===== */
+  section('التنقل بين الأسابيع');
+  c = await open('/tmp/sp-test-o');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(20), total: 20 }], 180, 45);
+  const thisWeek = await c.ev(`document.querySelector('.weeklbl').innerText`);
+  ok('في الأول على الأسبوع الحالي', /الأسبوع الحالي/.test(thisWeek), thisWeek);
+  ok('مفيش زرار اليوم وإحنا في الحالي', (await c.ev(`!!document.querySelector('[data-act="week-today"]')`)) === false);
+  const days0 = await c.ev(`JSON.stringify([...document.querySelectorAll('.cday')].map(x=>x.innerText))`);
+  /* قدّم ٥ أسابيع (يعبر الشهر) */
+  for (let i = 0; i < 5; i++) { await c.click('[data-act="week-next"]'); }
+  const farLabel = await c.ev(`document.querySelector('.weeklbl').innerText`);
+  const days5 = await c.ev(`JSON.stringify([...document.querySelectorAll('.cday')].map(x=>x.innerText))`);
+  ok('التقدم ٥ أسابيع بيغيّر الأيام', days5 !== days0, { days0, days5 });
+  ok('الأسبوع البعيد معلّم كخطة', /خطة/.test(farLabel), farLabel);
+  ok('زرار اليوم ظهر', (await c.ev(`!!document.querySelector('[data-act="week-today"]')`)) === true);
+  /* ارجع خطوة خطوة — عبور الشهر راجع */
+  for (let i = 0; i < 5; i++) { await c.click('[data-act="week-prev"]'); }
+  const backDays = await c.ev(`JSON.stringify([...document.querySelectorAll('.cday')].map(x=>x.innerText))`);
+  ok('الرجوع ٥ أسابيع بيرجّع نفس الأيام', backDays === days0, { days0, backDays });
+  /* اروح بعيد وبعدين اليوم */
+  for (let i = 0; i < 9; i++) { await c.click('[data-act="week-next"]'); }
+  await c.click('[data-act="week-today"]');
+  const backHome = await c.ev(`JSON.stringify([...document.querySelectorAll('.cday')].map(x=>x.innerText))`);
+  ok('اليوم بيرجّع للأسبوع الحالي بضغطة', backHome === days0 && /الأسبوع الحالي/.test(await c.ev(`document.querySelector('.weeklbl').innerText`)), backHome);
+  /* أسبوع فات: اللي حصل فعلاً مش الخطة */
+  await c.click('[data-act="week-prev"]');
+  const pastLabel = await c.ev(`document.querySelector('.weeklbl').innerText`);
+  ok('الأسبوع اللي فات معلّم بإنه اللي حصل', /اللي حصل فعلاً/.test(pastLabel), pastLabel);
+  const pastCells = await c.ev(`document.querySelectorAll('[data-act="cell"]').length + document.querySelectorAll('[data-act="resume-cell"]').length`);
+  ok('الأسبوع اللي فات مافيهوش خلايا خطة', pastCells === 0, pastCells);
+  /* وبعد ما نحط جلسة مخلصة في الأسبوع اللي فات تظهر */
+  await c.ev(`(()=>{const st=window.__sp.state();const d='${plus(-3)}';st.sessions.push({id:'old-1',subjectId:st.subjects[0].id,type:'study',minutes:45,day:d,accMin:45,closed:true,state:'closed',log:[{at:Date.now(),min:45,kind:'done'}],startDay:d,endDay:d});window.__sp.save();return true})()`);
+  await c.go();
+  await c.click('[data-act="week-today"]');
+  await c.click('[data-act="week-prev"]');      /* الأسبوع اللي فيه الجلسة المسجلة */
+  const pastTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('الأسبوع اللي فات بيعرض الجلسة اللي اتعملت', /خلصت|✓/.test(pastTxt), pastTxt.slice(0, 200));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
   /* ===== ١١) تصدير واستيراد ملفات ===== */
   section('تصدير واستيراد');
   c = await open('/tmp/sp-test-f');

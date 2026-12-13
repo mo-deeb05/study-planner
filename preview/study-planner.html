@@ -69,6 +69,11 @@ button:active{opacity:.85}
 .sblk .sd{color:var(--dim);font-size:11px;font-weight:500}
 .sleft{margin-top:auto;font-size:11px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px}
 /* شريط دلوقتي الثابت */
+.weeknav{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.weeknav .navbtn{width:44px;height:40px;flex:none;margin:0;padding:0;font-size:18px;background:var(--raised);border:1px solid var(--line);color:var(--ink);border-radius:10px}
+.weeknav .navbtn.today{width:auto;padding:0 12px;font-size:13px;font-weight:700;border-color:var(--silver)}
+.weeklbl{flex:1;text-align:center;font-size:14px;font-weight:600}
+.weeklbl .wnote{display:block;font-size:11px;color:var(--dim);font-weight:500}
 .nowbar{position:fixed;inset-inline:0;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--raised);border-top:1px solid var(--silver);z-index:10}
 .nowbar .nowinfo{flex:1;font-size:13px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .nowbar .nowinfo span{color:var(--dim);font-weight:500}
@@ -306,7 +311,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], view: 'compact' },
       subjects: [], sessions: [], plan: null,
       demo: false,
-      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false }
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false, weekOffset: 0 }
     };
   }
   function normalize(s) {
@@ -915,12 +920,40 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<span class="cdur">' + esc(typeLabel) + ' · ' + dur + '</span>' +
       '<span class="cst">' + label + '</span></button>';
   }
+  /* الأسبوع بيبدأ السبت (RTL)، والإزاحة بتتحرك أسبوع كامل */
+  function weekStartOf(iso) {
+    var wd = new Date(iso + 'T00:00:00').getDay();   /* 0=الأحد .. 6=السبت */
+    return ENG.addDays(iso, -((wd + 1) % 7));
+  }
+  function shownWeekStart() { return ENG.addDays(weekStartOf(todayISO()), 7 * (state.ui.weekOffset || 0)); }
+  function shownDays() { var st = shownWeekStart(), out = []; for (var i = 0; i < 7; i++) out.push(ENG.addDays(st, i)); return out; }
+  function isPastShown() { return ENG.diffDays(ENG.addDays(shownWeekStart(), 6), todayISO()) > 0; }
+  function isFutureShown() { return ENG.diffDays(todayISO(), shownWeekStart()) > 0; }
+  function weekLabel() {
+    var d = shownDays();
+    return fmtDateShort(d[0]) + ' – ' + fmtDateShort(d[6]);
+  }
+  function weekNavHTML() {
+    var away = (state.ui.weekOffset || 0) !== 0;
+    return '<div class="weeknav">' +
+      '<button class="navbtn" data-act="week-prev">‹</button>' +
+      '<div class="weeklbl">' + weekLabel() +
+      (isPastShown() ? '<span class="wnote">اللي حصل فعلاً</span>' : (isFutureShown() ? '<span class="wnote">خطة</span>' : '<span class="wnote">الأسبوع الحالي</span>')) +
+      '</div>' +
+      '<button class="navbtn" data-act="week-next">›</button>' +
+      (away ? '<button class="navbtn today" data-act="week-today">اليوم</button>' : '') +
+      '</div>';
+  }
   function abbrev(name) {
     var w = String(name || '').replace(/\s*\(.*\)\s*/g, '').trim().split(/\s+/)[0];
     return w.length > 6 ? w.slice(0, 6) : w;
   }
   function dayInfo(d) {
-    var list = state.sessions.filter(function (x) { return x.day === d && (!x.closed || x.accMin > 0); });
+    var past = isPastShown();
+    var list = state.sessions.filter(function (x) {
+      if (x.day !== d) return false;
+      return past ? (x.closed || x.accMin > 0) : (!x.closed || x.accMin > 0);
+    });
     var open = list.filter(function (x) { return !x.closed; });
     var remaining = open.reduce(function (a, x) { return a + remainingMin(x); }, 0);
     var done = list.filter(function (x) { return x.closed; }).length;
@@ -980,13 +1013,13 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<button class="ghost" data-act="now-resched" data-id="' + sub.id + '">أجّل</button></div>';
   }
   function screenHome() {
-    var today = todayISO(), days = [], html = topbar('الأسبوع', true) + drawerHTML() + demoHTML() + bannerHTML() + flowsHTML();
-    for (var i = 0; i < 7; i++) days.push(ENG.addDays(today, i));
+    var today = todayISO(), days = shownDays(), html = topbar('الأسبوع', true) + drawerHTML() + demoHTML() + bannerHTML() + flowsHTML();
+    html += weekNavHTML();
     html += '<div class="card"><div class="muted">فاضل النهارده</div><div class="big">' + fmtDur(minutesLeftToday()) + '</div>' +
       '<div class="small">من سقف ' + fmtDur(state.settings.capMin) + ' · ' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
     html += '<div class="card week">';
     var nextId = null, ns = nextSession();
-    if (ns && ns.day <= today) nextId = ns.id;
+    if (ns && ns.day <= today && !isPastShown()) nextId = ns.id;
     html += (state.settings.view === 'split') ? splitHTML(days, today, nextId) : compactHTML(days, today, nextId);
     return html + nowBarHTML();
   }
@@ -1122,7 +1155,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.4 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.5 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -1325,7 +1358,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.2.4', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.2.5', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
@@ -1339,6 +1372,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       if (em) em.innerHTML = '<span class="ok">الملف نزل: study-planner-' + todayISO() + '.json</span>';
       return;
     }
+    if (act === 'week-prev') { state.ui.weekOffset = (state.ui.weekOffset || 0) - 1; save(); render(); return; }
+    if (act === 'week-next') { state.ui.weekOffset = (state.ui.weekOffset || 0) + 1; save(); render(); return; }
+    if (act === 'week-today') { state.ui.weekOffset = 0; save(); render(); return; }
     if (act === 'toggle-view') {
       state.settings.view = (state.settings.view === 'split') ? 'compact' : 'split';
       save(); render(); return;
