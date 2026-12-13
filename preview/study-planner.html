@@ -44,6 +44,28 @@ button:active{opacity:.85}
 .banner .acts button{margin:0;padding:9px;font-size:14px}
 .list{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
 .small{font-size:12px;color:var(--dim)}
+.topbar{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.topbar .ttl{font-size:19px;font-weight:700}
+.iconbtn{width:44px;height:44px;flex:none;border-radius:12px;background:#22303c;color:var(--ink);font-size:20px;margin:0;padding:0}
+.drawerwrap{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex}
+.drawer{width:78%;max-width:320px;background:#111c26;padding:16px;overflow:auto}
+.dhead{font-weight:700;margin-bottom:14px;font-size:17px}
+.ditem{display:block;width:100%;text-align:right;background:#182430;color:var(--ink);font-weight:600;font-size:15px;margin:0 0 8px;padding:14px}
+.week{padding:0 12px}
+.wrow{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid #22303c}
+.wrow:last-child{border-bottom:0}
+.wrow.today{background:#16232f;margin:0 -12px;padding:12px}
+.wday{width:78px;flex:none;font-size:12px;color:var(--dim);line-height:1.5}
+.wcells{flex:1;display:flex;flex-wrap:wrap;gap:6px}
+.cell{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:auto;min-width:96px;flex:0 0 auto;margin:0;padding:8px 10px;border-radius:10px;background:#22303c;color:var(--ink);font-weight:600;font-size:12px;line-height:1.4;text-align:right}
+.cell .csub{font-size:13px;font-weight:700}
+.cell .cdur{font-size:11px;color:var(--dim);font-weight:500}
+.cell .cst{font-size:11px;color:var(--accent);font-weight:600}
+.cell.st-done{background:#1e3a2b}.cell.st-done .cst{color:#7ee2a8}
+.cell.st-run{background:#123a4d}.cell.st-run .cst{color:#8fd8ff}
+.cell.st-pause{background:#3a2f16}.cell.st-pause .cst{color:#f5cf6b}
+.cell.st-carry{background:#2a2338}.cell.st-carry .cst{color:#d9c8ff}
+.backbtn{background:#22303c;color:var(--ink);font-weight:600;margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -219,7 +241,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0] },
       subjects: [], sessions: [], plan: null,
       demo: false,
-      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null }
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false }
     };
   }
   function normalize(s) {
@@ -423,6 +445,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
 
   /* ---------- الجلسة والوقت ---------- */
   function sessionById(id) { return state.sessions.filter(function (s) { return s.id === id; })[0] || null; }
+  function activeId() { return state.ui.sessionId || state.ui.detailId; }
   function liveElapsed(ss) {
     if (!ss) return 0;
     if (ss.state === 'running' && ss.checkpointAt) return ss.accMin + Math.max(0, (now() - ss.checkpointAt) / 60000);
@@ -534,11 +557,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var moves = rebuild(true);
     state.ui.screen = 'home';
     state.ui.sessionId = null;
+    state.ui.detailId = null;
     state.ui.banner = moves.length ? { kind: 'moved', moves: moves, snap: snap } : null;
     save(); render();
   }
   function finishDone() {
-    var ss = sessionById(state.ui.sessionId);
+    var ss = sessionById(activeId());
     if (!ss) return;
     var done = Math.min(ss.minutes, Math.max(ss.accMin, Math.round(liveElapsed(ss))));
     if (ss.shortTarget && done >= ss.shortTarget) {
@@ -571,7 +595,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (done * 2 >= ss.minutes) resetCounter(ss.subjectId);
   }
   function finishPartial(mins) {
-    var ss = sessionById(state.ui.sessionId);
+    var ss = sessionById(activeId());
     if (!ss) return;
     var done = Math.max(0, Math.min(ss.minutes, Math.round(mins === undefined ? liveElapsed(ss) : mins)));
     closePartial(ss, done, 'partial');
@@ -590,7 +614,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   }
   /* كمّل بعدين: الجلسة تفضل مفتوحة متوقفة عند الدقيقة المحفوظة */
   function finishStopped(mins) {
-    var ss = sessionById(state.ui.sessionId);
+    var ss = sessionById(activeId());
     if (!ss) return;
     var done = Math.max(0, Math.min(ss.minutes, Math.round(mins === undefined ? liveElapsed(ss) : mins)));
     ss.accMin = done; ss.state = 'paused'; ss.checkpointAt = null; ss.pinned = true; ss.shortTarget = null;
@@ -730,92 +754,117 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (st.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
       '</select><button data-act="save-setup">احفظ وابدأ</button></div>';
   }
-  function cardFor(ss, sub, opts) {
-    opts = opts || {};
-    var rem = Math.round(remainingMin(ss));
-    var title = sub.name + (ss.label ? ' · ' + ss.label : '');
-    var html = '<div class="card hero">' +
-      '<div class="muted">' + (opts.kicker || (TYPES[ss.type] || ss.type)) +
-      (ss.accMin > 0 && !ss.closed ? ' · باقي جلسة' : '') + (ss.carry ? ' · باقي جلسة' : '') +
-      (ss.afterBreak ? ' · بعد راحة' : '') + '</div>' +
-      '<div class="big">' + esc(title) + '</div>' +
-      '<div class="small">' + rem + ' دقيقة' + (ss.accMin > 0 ? ' (من ' + ss.minutes + ')' : '') + '</div>' +
-      (ss.afterBreak && ss.breakMin ? '<div class="small">راحة ' + esc(ss.breakText || (ss.breakMin + ' دقيقة')) + ' قبلها</div>' : '') +
-      '<div class="small">' + esc(reasonLine(sub)) + '</div>';
-    html += opts.buttons;
-    return html + '</div>';
+  function statusOf(ss) {
+    if (ss.closed) return { cls: 'done', text: 'خلصت' };
+    if (ss.state === 'running') return { cls: 'run', text: 'شغالة' };
+    if (ss.state === 'paused' || ss.state === 'frozen') return { cls: 'pause', text: 'واقفة' };
+    if (ss.carry) return { cls: 'carry', text: 'باقي جلسة' };
+    if (ss.accMin > 0) return { cls: 'pause', text: 'جزئية' };
+    return { cls: 'plan', text: 'مخططة' };
   }
-  function screenHome() {
-    var ss = nextSession();
-    var sub = ss ? subject(ss.subjectId) : null;
-    var html = '<h1>مساعد المذاكرة</h1>' + demoHTML() + bannerHTML();
-    if (!ss || !sub) {
-      return html + '<div class="card"><h2>مفيش جلسات مفتوحة</h2><p class="muted">كل اللي في الخطة خلص. تقدر تعدّل المواد من شاشة المواد.</p></div>';
-    }
-    var offer = state.ui.offer, ask = state.ui.ask;
+  function topbar(title) {
+    return '<div class="topbar"><button class="iconbtn" data-act="menu">☰</button><div class="ttl">' + esc(title) + '</div></div>';
+  }
+  function drawerHTML() {
+    if (!state.ui.menu) return '';
+    return '<div class="drawerwrap" data-act="close-menu"><div class="drawer" data-act="noop">' +
+      '<div class="dhead">مساعد المذاكرة</div>' +
+      '<button class="ditem" data-act="nav" data-screen="home">الأسبوع</button>' +
+      '<button class="ditem" data-act="nav" data-screen="subjects">المواد ومواعيد الامتحانات</button>' +
+      '<button class="ditem" data-act="nav" data-screen="more">الإعدادات والتصدير والاستيراد</button>' +
+      '</div></div>';
+  }
+  function flowsHTML() {
     if (state.ui.choosePause) {
       var ca = sessionById(state.ui.choosePause.current), cb = sessionById(state.ui.choosePause.other);
       var nm = function (x) { var sb = x ? subject(x.subjectId) : null; return sb ? sb.name : 'جلسة'; };
-      return html + '<div class="card hero"><h2>فيه جلسة واقفة بالفعل</h2>' +
+      return '<div class="card hero"><h2>فيه جلسة واقفة بالفعل</h2>' +
         '<p class="muted">أي واحدة تفضل واقفة؟ التانية هتقفل جزئي بدقايقها والباقي يرجع للخطة.</p>' +
         '<button data-act="keep-paused" data-id="' + ca.id + '">خلي ' + esc(nm(ca)) + ' هي الواقفة</button>' +
         '<button class="ghost" data-act="keep-paused" data-id="' + cb.id + '">خلي ' + esc(nm(cb)) + ' هي الواقفة</button></div>';
     }
     if (state.ui.askNames) {
       var an = state.ui.askNames;
-      html += '<div class="card hero"><h2>اسم المهمتين</h2><p class="small">اكتب اسم كل جزء عشان يبقى مهمة معروفة، مش دقايق بس.</p>' +
+      return '<div class="card hero"><h2>اسم المهمتين</h2><p class="small">اكتب اسم كل جزء عشان يبقى مهمة معروفة، مش دقايق بس.</p>' +
         '<label>الجزء الأول</label><input id="part1name" value="' + esc(an.part1 || 'الجزء الأول') + '">' +
         '<label>الجزء التاني</label><input id="part2name" value="' + esc(an.part2 || 'الجزء التاني') + '">' +
         '<button data-act="split-named" data-start="1">اقسم وابدأ</button>' +
         '<button class="ghost" data-act="split-named">اقسم من غير ما أبدأ</button>' +
         '<button class="ghost" data-act="dismiss">رجوع</button></div>';
-      return html;
     }
-    if (ask) {
-      return html + '<div class="card hero"><h2>سؤال واحد قبل ما نقسّم الجلسة</h2><p class="muted">إيه اللي مأثر أكتر دلوقتي؟</p>' +
+    if (state.ui.ask) {
+      return '<div class="card hero"><h2>سؤال واحد قبل ما نقسّم الجلسة</h2><p class="muted">إيه اللي مأثر أكتر دلوقتي؟</p>' +
         '<button class="ghost" data-act="split" data-answer="understanding">مش فاهم المادة</button>' +
         '<button class="ghost" data-act="split" data-answer="energy">طاقتي مش مساعداني</button>' +
         '<button class="ghost" data-act="split" data-answer="material">المادة نفسها تقيلة</button></div>';
     }
-    if (offer && offer.kind === 'alternative') {
-      var alt = subject(offer.subjectId);
-      var altSess = state.sessions.filter(function (s) { return s.subjectId === alt.id && !s.closed; })[0];
-      return html + (altSess ? cardFor(altSess, alt, {
-        kicker: 'البديل الوحيد',
-        buttons: '<button data-act="start" data-id="' + altSess.id + '">ابدأ ' + Math.round(remainingMin(altSess)) + ' دقيقة</button>' +
-          '<button class="ghost" data-act="dismiss">رجوع</button>'
-      }) : '<div class="card"><div class="big">' + esc(alt.name) + '</div><div class="small">مفيش جلسة جاهزة للمادة دي.</div><button class="ghost" data-act="dismiss">رجوع</button></div>');
+    if (state.ui.offer && state.ui.offer.kind === 'alternative') {
+      var alt = subject(state.ui.offer.subjectId);
+      var altSess = state.sessions.filter(function (x) { return x.subjectId === alt.id && !x.closed; })[0];
+      return '<div class="card hero"><div class="muted">البديل الوحيد</div><div class="big">' + esc(alt.name) + '</div>' +
+        '<div class="small">' + esc(reasonLine(alt)) + '</div>' +
+        (altSess ? '<button data-act="open" data-id="' + altSess.id + '">افتح الجلسة (' + Math.round(remainingMin(altSess)) + ' دقيقة)</button>' : '') +
+        '<button class="ghost" data-act="dismiss">رجوع</button></div>';
     }
-    if (offer && offer.kind === 'short') {
-      return html + cardFor(ss, sub, {
-        kicker: 'بداية قصيرة',
-        buttons: '<button data-act="start-short" data-id="' + ss.id + '">ابدأ ' + SHORT_START_MIN + ' دقيقة</button>' +
-          '<button class="ghost" data-act="dismiss">رجوع</button>'
-      });
+    if (state.ui.offer && state.ui.offer.kind === 'short') {
+      var ssub = subject(state.ui.offer.subjectId);
+      var ssess = state.sessions.filter(function (x) { return x.subjectId === ssub.id && !x.closed; })[0];
+      return '<div class="card hero"><div class="muted">بداية قصيرة</div><div class="big">' + esc(ssub.name) + ' · ' + SHORT_START_MIN + ' دقيقة</div>' +
+        (ssess ? '<button data-act="start-short" data-id="' + ssess.id + '">ابدأ ' + SHORT_START_MIN + ' دقيقة</button>' : '') +
+        '<button class="ghost" data-act="dismiss">رجوع</button></div>';
     }
-    if (offer && offer.kind === 'none') {
-      return html + cardFor(ss, sub, {
-        kicker: 'مفيش بديل',
-        buttons: '<button data-act="start" data-id="' + ss.id + '">ابدأ ' + Math.round(remainingMin(ss)) + ' دقيقة</button>' +
-          '<button class="ghost" data-act="dismiss">تمام</button>'
-      });
+    if (state.ui.offer && state.ui.offer.kind === 'none') {
+      return '<div class="card"><div class="big">مفيش مادة تانية تقدر تبدأها دلوقتي.</div><button class="ghost" data-act="dismiss">تمام</button></div>';
     }
-    html += cardFor(ss, sub, {
-      buttons: '<button data-act="start" data-id="' + ss.id + '">ابدأ</button>' +
-        '<button class="ghost" data-act="not-now" data-id="' + sub.id + '">مش دي دلوقتي</button>'
+    return '';
+  }
+  function cellHTML(ss) {
+    var sub = subject(ss.subjectId), st = statusOf(ss);
+    var dur = (ss.accMin > 0 && !ss.closed) ? (Math.round(remainingMin(ss)) + '/' + ss.minutes) : String(ss.minutes);
+    return '<button class="cell st-' + st.cls + '" data-act="cell" data-id="' + ss.id + '">' +
+      '<span class="csub">' + esc(sub ? sub.name : '—') + '</span>' +
+      '<span class="cdur">' + dur + ' دقيقة · ' + esc(ss.carry ? 'باقي' : (TYPES[ss.type] || ss.type)) + '</span>' +
+      '<span class="cst">' + st.text + '</span></button>';
+  }
+  function screenHome() {
+    var today = todayISO(), days = [], html = topbar('الأسبوع') + drawerHTML() + demoHTML() + bannerHTML() + flowsHTML();
+    for (var i = 0; i < 7; i++) days.push(ENG.addDays(today, i));
+    html += '<div class="card"><div class="muted">فاضل النهارده</div><div class="big">' + minutesLeftToday() + ' دقيقة</div>' +
+      '<div class="small">من سقف ' + state.settings.capMin + ' دقيقة · ' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
+    html += '<div class="card week">';
+    days.forEach(function (d) {
+      var meta = (state.plan && state.plan.days.filter(function (x) { return x.date === d; })[0]) || { kind: 'normal' };
+      var list = state.sessions.filter(function (x) { return x.day === d && (!x.closed || x.accMin > 0); });
+      var cells = list.length ? list.map(cellHTML).join('') : '<span class="muted">مفيش جلسات</span>';
+      html += '<div class="wrow' + (d === today ? ' today' : '') + '"><div class="wday">' + fmtDate(d) +
+        '<div class="tag">' + (KINDS[meta.kind] || 'عادي') + '</div></div>' +
+        '<div class="wcells">' + cells + '</div></div>';
     });
-    var others = state.sessions.filter(function (o) { return o.id !== ss.id && !o.closed && (o.state === 'paused' || o.accMin > 0); });
-    others.forEach(function (o) {
-      var os = subject(o.subjectId);
-      html += '<div class="card"><div class="muted">جلسة تانية مفتوحة</div>' +
-        '<div class="big">' + esc(os ? os.name : '') + '</div>' +
-        '<div class="small">باقي ' + Math.round(remainingMin(o)) + ' دقيقة من ' + o.minutes + '</div>' +
-        '<button class="ghost" data-act="start" data-id="' + o.id + '">كمّل فيها</button></div>';
-    });
-    html += '<div class="card"><div class="muted">فاضل النهارده</div>' +
-      '<div class="big">' + minutesLeftToday() + ' دقيقة</div>' +
-      '<div class="small">من سقف ' + state.settings.capMin + ' دقيقة</div>' +
-      '<div class="small">' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
+    html += '</div>';
+    return html;
+  }
+  function screenDetail() {
+    var ss = sessionById(state.ui.detailId);
+    if (!ss) return topbar('الجلسة') + drawerHTML() + '<div class="card">مفيش جلسة.</div>';
+    var sub = subject(ss.subjectId), st = statusOf(ss);
+    var html = topbar('تفاصيل الجلسة') + drawerHTML() + flowsHTML();
+    html += '<button class="backbtn" data-act="back">→ رجوع للأسبوع</button>';
+    html += '<div class="card hero"><div class="muted">' + esc(ss.carry ? 'باقي جلسة' : (TYPES[ss.type] || ss.type)) +
+      (ss.afterBreak ? ' · بعد راحة' : '') + '</div>' +
+      '<div class="big">' + esc(sub.name) + (ss.label ? ' · ' + esc(ss.label) : '') + '</div>' +
+      '<div class="small">' + fmtDate(ss.day) + ' · ' + st.text + '</div>' +
+      '<div class="small">المدة ' + ss.minutes + ' دقيقة' + (ss.accMin > 0 ? ' · مسجل ' + Math.round(ss.accMin) + ' · فاضل ' + Math.round(remainingMin(ss)) : '') + '</div>' +
+      (ss.afterBreak && ss.breakMin ? '<div class="small">راحة ' + esc(ss.breakText || (ss.breakMin + ' دقيقة')) + ' قبلها</div>' : '') +
+      '<div class="small">' + esc(reasonLine(sub)) + '</div>';
+    if (!ss.closed) {
+      if (ss.state === 'running') html += '<button class="ghost" data-act="pause">وقّف مؤقت</button>';
+      else html += '<button data-act="start" data-id="' + ss.id + '">' + (ss.accMin > 0 ? 'كمّل الجلسة' : 'ابدأ الجلسة') + '</button>';
+      html += '<button class="alt" data-act="done">خلصت</button>' +
+        '<button class="ghost" data-act="partial">جزئي (يقفل ويرجّع الباقي للخطة)</button>' +
+        '<button class="ghost" data-act="stopped">كمّل بعدين (يسيبها مفتوحة)</button>' +
+        '<button class="ghost" data-act="not-now" data-id="' + sub.id + '">مش دي دلوقتي</button>';
+    }
+    html += '</div>';
     return html;
   }
   function screenSession() {
@@ -922,10 +971,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (s === 'setup') { app.innerHTML = screenSetup(); nav.innerHTML = ''; return; }
     if (s === 'session') { app.innerHTML = screenSession(); nav.innerHTML = ''; return; }
     if (s === 'plan') app.innerHTML = screenPlan();
-    else if (s === 'subjects') app.innerHTML = screenSubjects();
-    else if (s === 'more') app.innerHTML = screenMore();
+    else if (s === 'detail') app.innerHTML = screenDetail();
+    else if (s === 'subjects') app.innerHTML = topbar('المواد') + drawerHTML() + screenSubjects();
+    else if (s === 'more') app.innerHTML = topbar('الإعدادات') + drawerHTML() + screenMore();
     else app.innerHTML = screenHome();
-    nav.innerHTML = navBar();
+    nav.innerHTML = '';
     if (s === 'more') { var t = document.getElementById('exportText'); if (t) t.value = JSON.stringify(state, null, 2); }
   }
 
@@ -962,9 +1012,19 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var el = e.target.closest('[data-act]');
     if (!el) return;
     var act = el.getAttribute('data-act');
+    if (act === 'noop') return;
+    if (act === 'menu') { state.ui.menu = !state.ui.menu; save(); render(); return; }
+    if (act === 'close-menu') { state.ui.menu = false; save(); render(); return; }
+    if (act === 'cell' || act === 'open') {
+      state.ui.detailId = el.getAttribute('data-id');
+      state.ui.screen = 'detail';
+      save(); render(); return;
+    }
+    if (act === 'back') { state.ui.screen = 'home'; state.ui.detailId = null; save(); render(); return; }
     if (act === 'nav') {
       checkpoint();
       state.ui.screen = el.getAttribute('data-screen');
+      state.ui.menu = false;
       state.ui.banner = null; state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null;
       save(); render(); return;
     }
@@ -1022,7 +1082,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       save(); render(); return;
     }
     if (act === 'keep-paused') { resolvePauseChoice(el.getAttribute('data-id')); return; }
-    if (act === 'dismiss') { state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null; state.ui.banner = null; state.ui.choosePause = null; save(); render(); return; }
+    if (act === 'dismiss') {
+      state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null; state.ui.banner = null; state.ui.choosePause = null;
+      state.ui.screen = state.ui.detailId ? 'detail' : 'home';
+      save(); render(); return;
+    }
     if (act === 'undo') { if (state.ui.banner && state.ui.banner.snap) restore(state.ui.banner.snap); state.ui.banner = null; save(); render(); return; }
     if (act === 'save-settings') {
       state.settings.capMin = Number(document.getElementById('capMin').value) || state.settings.capMin;

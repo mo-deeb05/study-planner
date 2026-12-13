@@ -88,6 +88,10 @@ const setupSubjects = async (c, subjects, cap, sess) => {
   await c.click('[data-act="save-setup"]');
 };
 
+const openCell = async (c) => {
+  await c.ev(`(()=>{const cells=[...document.querySelectorAll('[data-act="cell"]')].filter(x=>x.className.indexOf('st-done')<0);if(!cells.length)throw new Error('no open cell');cells[0].click();return true})()`);
+  await sleep(250);
+};
 const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.now;window.__shift=(window.__shift||0)+${minutes}*60000;Date.now=()=>window.__real()+window.__shift;return true;})()`);
 
 (async () => {
@@ -100,8 +104,9 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.go();
   await setupSubjects(c, [{ name: 'رياضة ٢', exam: plus(6), total: 12 }], 180, 45);
   const home = await c.ev(`document.getElementById('app').innerText`);
-  ok('البيت فيه كارت واحد + ابدأ + مش دي دلوقتي', /ابدأ/.test(home) && /مش دي دلوقتي/.test(home));
+  ok('البيت جدول أسبوع: صفوف وخلايا فيها المادة والمدة والحالة', /مخططة/.test(home) && /الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت/.test(home));
   ok('البيت فيه سطر فاضل النهارده بالدقايق', /فاضل النهارده/.test(home) && /180 دقيقة/.test(home));
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
   await sleep(1100);
@@ -121,7 +126,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const reopen = await c.ev(`document.getElementById('app').innerText`);
   const st = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,acc:s.accMin,carry:!!s.carry})))`));
   ok('بعد الفتح: الخطة شايلة ٣٠ دقيقة لسه مطلوبة', st.filter(s => s.carry).reduce((a, s) => a + s.min, 0) === 30, st);
-  ok('بعد الفتح: الكارت بيقول ٣٠ دقيقة', /30 دقيقة/.test(reopen), reopen.slice(0, 160));
+  ok('بعد الفتح: الخلية بتقول ٣٠ دقيقة', /30\/45/.test(reopen) || /30 دقيقة/.test(reopen), reopen.slice(0, 200));
   ok('بعد الفتح: العدّاد صفر', (await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`)) === '0');
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
   c.kill(); await sleep(500);
@@ -131,11 +136,13 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-b');
   await c.go();
   await setupSubjects(c, [{ name: 'فيزيا', exam: plus(6), total: 12 }], 180, 45);
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 45);
   await c.click('[data-act="done"]');
   const left1 = await c.ev(`JSON.stringify(window.__sp.leftToday())`);
   ok('بعد ٤٥ دقيقة: فاضل ١٣٥ دقيقة', JSON.parse(left1).minutes === 135, left1);
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
   await c.click('[data-act="partial"]');
@@ -155,6 +162,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-c');
   await c.go();
   await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 12 }, { name: 'فيزيا', exam: plus(8), total: 12 }], 180, 45);
+  await openCell(c);
   await c.click('[data-act="not-now"]');
   const o1 = await c.ev(`document.getElementById('app').innerText`);
   ok('أول تأجيل: بديل واحد بس', /البديل الوحيد/.test(o1), o1.slice(0, 120));
@@ -169,6 +177,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const afterShort = await c.ev(`JSON.stringify({counter: window.__sp.state().subjects[0].postpone.count, sessions: window.__sp.state().sessions.filter(s=>!s.closed).length})`);
   ok('خلصان البداية القصيرة بيرجّع العدّاد صفر والجلسة تفضل مفتوحة', JSON.parse(afterShort).counter === 0, afterShort);
   await c.click('[data-act="dismiss"]');
+  await openCell(c);
   await c.click('[data-act="not-now"]');
   await c.click('[data-act="dismiss"]');
   await c.click('[data-act="not-now"]');
@@ -192,6 +201,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-d');
   await c.go();
   await setupSubjects(c, [{ name: 'امتحان قريب', exam: plus(2), total: 6 }], 45, 45);
+  await openCell(c);
   await c.click('[data-act="not-now"]');
   await c.click('[data-act="dismiss"]');
   await c.click('[data-act="not-now"]');
@@ -211,9 +221,11 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-e');
   await c.go();
   await setupSubjects(c, [{ name: 'مادة', exam: plus(6), total: 6 }], 180, 45);
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 45);
   await c.click('[data-act="done"]');
+  await c.click('[data-act="menu"]');
   await c.click('[data-act="nav"][data-screen="subjects"]');
   await c.ev(`(()=>{const el=document.querySelector('[data-sub-total]');el.value='0';return true;})()`);
   await c.click('[data-act="save-total"]');
@@ -238,6 +250,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-i');
   await c.go();
   await setupSubjects(c, [{ name: 'مادة', exam: plus(6), total: 8 }], 180, 45);
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
   await c.click('[data-act="stopped"]');
@@ -255,12 +268,15 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-j');
   await c.go();
   await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 12 }, { name: 'إنجليزي', exam: plus(8), total: 12 }], 180, 45);
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
   await c.click('[data-act="pause"]');
   const pausedOnce = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed&&s.state==='paused').map(s=>({min:s.minutes,acc:Math.round(s.accMin)})))`));
   ok('وقفة واحدة: الجلسة بتفضل مفتوحة ومتوقفة عند ١٥', pausedOnce.length === 1 && pausedOnce[0].acc === 15, pausedOnce);
+  await openCell(c);
   await c.click('[data-act="not-now"]');
+  await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
   const runningNow = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({state:s.state,acc:Math.round(s.accMin)})))`));
@@ -281,6 +297,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-f');
   await c.go();
   await setupSubjects(c, [{ name: 'مادة أ', exam: plus(5), total: 6 }], 120, 45);
+  await c.click('[data-act="menu"]');
   await c.click('[data-act="nav"][data-screen="more"]');
   const exported = await c.ev(`document.getElementById('exportText').value`);
   ok('التصدير بيطلع ملف JSON كامل', exported.length > 200 && JSON.parse(exported).subjects.length === 1);
@@ -288,6 +305,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-g');
   await c.go();
   await setupSubjects(c, [{ name: 'مادة تانية', exam: plus(3), total: 3 }], 90, 25);
+  await c.click('[data-act="menu"]');
   await c.click('[data-act="nav"][data-screen="more"]');
   await c.ev(`(()=>{document.getElementById('importText').value=${JSON.stringify(exported)};return true;})()`);
   await c.click('[data-act="import-text"]');
