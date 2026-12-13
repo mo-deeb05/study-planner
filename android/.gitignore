@@ -1,0 +1,7 @@
+# مخرجات البناء
+out/
+classes/
+dex/
+assets/index.html
+*.apk
+*.idsig
