@@ -5,3 +5,9 @@ dex/
 assets/index.html
 *.apk
 *.idsig
+
+# مفاتيح التوقيع وكلمات السر: مش بتتحفظ في المستودع
+*.jks
+*.keystore
+*pass*.txt
+*password*
