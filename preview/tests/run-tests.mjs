@@ -398,6 +398,9 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
   await sleep(200);
   await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.click('[data-act="fab-add"]');
+  const menuItems = await c.ev(`[...document.querySelectorAll('.addmenu .mitem')].map(x=>x.innerText.trim()).join('|')`);
+  ok('الزرار العائم بيفتح قايمة فيها جلسة ومادة وامتحان', menuItems === 'جلسة|مادة|امتحان', menuItems);
   ok('شاشة المواد فيها زرار + مادة وهي مش فاضية', (await c.ev(`!!document.querySelector('[data-act="toggle-add"]')`)) === true);
   await c.click('[data-act="toggle-add"]');
   await c.ev(`(()=>{document.getElementById('newName').value='فيزيا';document.getElementById('newExam').value='${plus(9)}';document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
@@ -497,6 +500,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
   await sleep(200);
   await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.click('[data-act="fab-add"]');
   await c.click('[data-act="toggle-add"]');
   await c.ev(`(()=>{document.getElementById('newName').value='مادة بالحجم';document.getElementById('newExam').value='${plus(14)}';document.querySelector('[data-act="pick-size"][data-size="large"]').click();document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
   await sleep(400);
@@ -547,7 +551,68 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const pageH1 = await c.ev(`document.body.scrollHeight`);
   ok('خمس كروت مطوية بتاخد مساحة معقولة', pageH0 < 900, pageH0);
   ok('فتح كارت واحد بيضيف كارت واحد بس', (pageH1 - pageH0) < 900, { pageH0, pageH1 });
+  const fabBox = await c.ev(`(()=>{const f=document.querySelector('.fab');if(!f)return null;const w=f.closest('.stickybar');return {pos:getComputedStyle(w).position,bg:getComputedStyle(f).backgroundColor}})()`);
+  ok('الزرار العائم ثابت في الشاشة وبلون الأكسنت', !!fabBox && fabBox.pos === 'fixed' && fabBox.bg === 'rgb(62, 217, 198)', fabBox);
+  await c.click('[data-act="fab-add"]');
   ok('زرار الإضافة ثابت وموجود', (await c.ev(`!!document.querySelector('.stickybar [data-act="toggle-add"]')`)) === true);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠ح) الشكل: شريط سفلي عائم، كارت البطل، سطور النهاردة، شريحة الامتحان ===== */
+  section('الشكل الجديد');
+  c = await open('/tmp/sp-test-s');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(5), total: 6 }], 180, 45);
+  const pills = await c.ev(`[...document.querySelectorAll('.pillbar .pitem')].map(x=>x.getAttribute('data-screen')).join(',')`);
+  ok('الشريط السفلي فيه أربع عناصر', pills === 'home,plan,subjects,more', pills);
+  const active = await c.ev(`(()=>{const a=document.querySelector('.pitem.on');return a?a.getAttribute('data-screen')+':'+a.innerText.trim():''})()`);
+  ok('العنصر النشط بس هو اللي بيبان اسمه', /^home:/.test(active) && /البيت/.test(active), active);
+  ok('باقي العناصر أيقونات بس', (await c.ev(`[...document.querySelectorAll('.pitem:not(.on) .plbl')].every(x=>getComputedStyle(x).display==='none')`)) === true);
+  const navBox = await c.ev(`(()=>{const p=document.querySelector('.pillbar');const r=p.getBoundingClientRect();return {fixed:getComputedStyle(p.parentElement).position,inside:Math.round(r.bottom)<=window.innerHeight,narrow:r.width<window.innerWidth}})()`);
+  ok('الشريط عائم في الآخر وجواه الشاشة', navBox.fixed === 'fixed' && navBox.inside === true && navBox.narrow === true, navBox);
+  const hero = await c.ev(`(document.querySelector('.heroline')||{innerText:''}).innerText`);
+  ok('كارت البطل بيقول باقي النهاردة كام جلسة', /^باقي النهاردة/.test(hero) && /جلسة/.test(hero), hero);
+  ok('كارت البطل فيه الجلسة الجاية ومدتها', (await c.ev(`!!document.querySelector('.hero-next .hn-name') && !!document.querySelector('.hero-next .hn-dur')`)) === true);
+  ok('جلسات النهاردة سطور', (await c.ev(`document.querySelectorAll('.trow').length`)) > 0);
+  const rowParts = await c.ev(`(()=>{const r=document.querySelector('.trow');return {right:(r.querySelector('.tright')||{innerText:''}).innerText,dot:!!r.querySelector('.tdot'),st:(r.querySelector('.tst')||{innerText:''}).innerText}})()`);
+  ok('كل سطر فيه المدة على اليمين ونقطة حالة وكلمة الحالة', /دقيقة|ساعة/.test(rowParts.right) && rowParts.dot === true && rowParts.st.length > 1, rowParts);
+  ok('الكروت سطح زجاجي مش لون صريح', /blur/.test(await c.ev(`getComputedStyle(document.querySelector('.card')).backdropFilter`)));
+  ok('مفيش أسطح بلون الأكسنت', (await c.ev(`[...document.querySelectorAll('.card,.subjcard,.trow,.cblk,.sblk')].every(x=>getComputedStyle(x).backgroundColor.indexOf('62, 217, 198')<0)`)) === true);
+  await c.click('[data-act="nav"][data-screen="plan"]');
+  ok('العنصر النشط اتنقل للخطة', (await c.ev(`document.querySelector('.pitem.on').getAttribute('data-screen')`)) === 'plan');
+  ok('جدول الأسبوع سبع أيام كل يوم بسطوره', (await c.ev(`document.querySelectorAll('.day').length`)) === 7);
+  const examChip = await c.ev(`(()=>{const e=document.querySelector('.chip.exam');if(!e)return null;return {t:e.innerText,bg:getComputedStyle(e).backgroundColor}})()`);
+  ok('الامتحان شريحة ممتلئة بلون الأكسنت', !!examChip && /امتحان/.test(examChip.t) && examChip.bg === 'rgb(62, 217, 198)', examChip);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.click('[data-act="fab-add"]');
+  await c.click('[data-act="add-entry"][data-mode="exam"]');
+  ok('مدخل الامتحان بيفتح نموذج المادة', (await c.ev(`!!document.getElementById('newExam') && !!document.getElementById('newName')`)) === true);
+  await c.click('[data-act="close-add"]');
+  ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  ok('وسم النسخة في الصفحة 0.2.7', /0\.2\.7/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠ط) الفتح على جدول الأسبوع دايمًا ===== */
+  section('الفتح على جدول الأسبوع');
+  c = await open('/tmp/sp-test-t');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 8 }], 180, 45);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  ok('اتنقلنا لشاشة المواد', (await c.ev(`window.__sp.state().ui.screen`)) === 'subjects');
+  await c.go();
+  const reopenScreen = await c.ev(`window.__sp.state().ui.screen`);
+  ok('بعد إعادة الفتح التطبيق على جدول الأسبوع مش المواد', reopenScreen === 'home' && (await c.ev(`document.querySelectorAll('.ccol').length`)) === 7, reopenScreen);
+  await openCell(c);
+  ok('دخلنا تفاصيل جلسة', (await c.ev(`window.__sp.state().ui.screen`)) === 'detail');
+  await c.go();
+  const reopenDetail = await c.ev(`JSON.stringify({screen:window.__sp.state().ui.screen, detail:window.__sp.state().ui.detailId})`);
+  ok('بعد إعادة الفتح مش بيرجع لتفاصيل الجلسة', JSON.parse(reopenDetail).screen === 'home' && JSON.parse(reopenDetail).detail === null, reopenDetail);
+  await c.click('[data-act="menu"]');
+  ok('القايمة فتحت', (await c.ev(`!!document.querySelector('.drawerwrap')`)) === true);
+  await c.go();
+  ok('القايمة المفتوحة مش بتفتح لوحدها بعد إعادة الفتح', (await c.ev(`!document.querySelector('.drawerwrap') && window.__sp.state().ui.menu === false`)) === true);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
