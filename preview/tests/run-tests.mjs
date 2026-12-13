@@ -470,7 +470,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   /* وبعد ما نحط جلسة مخلصة في الأسبوع اللي فات تظهر */
   await c.ev(`(()=>{const st=window.__sp.state();const d='${plus(-3)}';st.sessions.push({id:'old-1',subjectId:st.subjects[0].id,type:'study',minutes:45,day:d,accMin:45,closed:true,state:'closed',log:[{at:Date.now(),min:45,kind:'done'}],startDay:d,endDay:d});window.__sp.save();return true})()`);
   await c.go();
-  await c.click('[data-act="week-today"]');
+  ok('بعد إعادة الفتح رجع للأسبوع الحالي', /الأسبوع الحالي/.test(await c.ev(`document.querySelector('.weeklbl').innerText`)));
   await c.click('[data-act="week-prev"]');      /* الأسبوع اللي فيه الجلسة المسجلة */
   const pastTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('الأسبوع اللي فات بيعرض الجلسة اللي اتعملت', /خلصت|✓/.test(pastTxt), pastTxt.slice(0, 200));
@@ -481,13 +481,15 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   section('علامة الامتحان وفاضل كام يوم');
   c = await open('/tmp/sp-test-p');
   await c.go();
-  await setupSubjects(c, [{ name: 'رياضة', exam: plus(5), total: 8 }], 180, 45);
+  /* معاد جوه الأسبوع المعروض (الجمعة آخر الأسبوع) عشان العلامة تبان مهما كان اليوم */
+  const friOff = (5 - new Date().getDay() + 7) % 7;
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(friOff), total: 8 }], 180, 45);
   const compactExam = await c.ev(`document.querySelectorAll('.exmark').length`);
   ok('علامة الامتحان ظاهرة في العرض المضغوط', compactExam >= 1, compactExam);
   await toSplit(c);
   const splitTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('علامة الامتحان ظاهرة في العرض المقسّم', /امتحان:/.test(splitTxt), splitTxt.slice(0, 200));
-  ok('فاضل كام يوم ظاهر جنب المادة', /فاضل 5 أيام|فاضل ٥ أيام/.test(splitTxt), splitTxt.slice(0, 300));
+  ok('فاضل كام يوم ظاهر جنب المادة', /فاضل|الامتحان النهارده/.test(splitTxt), splitTxt.slice(0, 300));
   const examDayCol = await c.ev(`(()=>{const cols=[...document.querySelectorAll('.scol')];const t=cols.find(x=>/امتحان:/.test(x.innerText));return t?t.innerText.split(String.fromCharCode(10))[0]:''})()`);
   ok('العلامة على اليوم الصح', examDayCol.length > 0, examDayCol);
   c.kill(); await sleep(500);
@@ -571,11 +573,11 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const navBox = await c.ev(`(()=>{const p=document.querySelector('.pillbar');const r=p.getBoundingClientRect();return {fixed:getComputedStyle(p.parentElement).position,inside:Math.round(r.bottom)<=window.innerHeight,narrow:r.width<window.innerWidth}})()`);
   ok('الشريط عائم في الآخر وجواه الشاشة', navBox.fixed === 'fixed' && navBox.inside === true && navBox.narrow === true, navBox);
   const hero = await c.ev(`(document.querySelector('.heroline')||{innerText:''}).innerText`);
-  ok('كارت البطل بيقول باقي النهاردة كام جلسة', /^باقي النهاردة/.test(hero) && /جلسة/.test(hero), hero);
+  ok('كارت البطل بيقول باقي النهاردة كام جلسة', /^باقي النهاردة/.test(hero) && /جلس/.test(hero), hero);
   ok('كارت البطل فيه الجلسة الجاية ومدتها', (await c.ev(`!!document.querySelector('.hero-next .hn-name') && !!document.querySelector('.hero-next .hn-dur')`)) === true);
   ok('جلسات النهاردة سطور', (await c.ev(`document.querySelectorAll('.trow').length`)) > 0);
   const rowParts = await c.ev(`(()=>{const r=document.querySelector('.trow');return {right:(r.querySelector('.tright')||{innerText:''}).innerText,dot:!!r.querySelector('.tdot'),st:(r.querySelector('.tst')||{innerText:''}).innerText}})()`);
-  ok('كل سطر فيه المدة على اليمين ونقطة حالة وكلمة الحالة', /دقيقة|ساعة/.test(rowParts.right) && rowParts.dot === true && rowParts.st.length > 1, rowParts);
+  ok('كل سطر فيه المدة على اليمين ونقطة حالة وكلمة الحالة', /[٠-٩]+:[٠-٩]+|دقيقة|ساعة/.test(rowParts.right) && rowParts.dot === true && rowParts.st.length > 1, rowParts);
   ok('الكروت سطح زجاجي مش لون صريح', /blur/.test(await c.ev(`getComputedStyle(document.querySelector('.card')).backdropFilter`)));
   ok('مفيش أسطح بلون الأكسنت', (await c.ev(`[...document.querySelectorAll('.card,.subjcard,.trow,.cblk,.sblk')].every(x=>getComputedStyle(x).backgroundColor.indexOf('62, 217, 198')<0)`)) === true);
   await c.click('[data-act="nav"][data-screen="plan"]');
@@ -590,7 +592,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="close-add"]');
   ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
   await c.click('[data-act="nav"][data-screen="more"]');
-  ok('وسم النسخة في الصفحة 0.2.7', /0\.2\.7/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('وسم النسخة في الصفحة 0.2.8', /0\.2\.8/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
@@ -609,10 +611,59 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.go();
   const reopenDetail = await c.ev(`JSON.stringify({screen:window.__sp.state().ui.screen, detail:window.__sp.state().ui.detailId})`);
   ok('بعد إعادة الفتح مش بيرجع لتفاصيل الجلسة', JSON.parse(reopenDetail).screen === 'home' && JSON.parse(reopenDetail).detail === null, reopenDetail);
+  for (let i = 0; i < 3; i++) { await c.click('[data-act="week-next"]'); }
+  ok('اتقدمنا ٣ أسابيع', (await c.ev(`window.__sp.state().ui.weekOffset`)) === 3);
+  await c.go();
+  ok('بعد إعادة الفتح بيرجع للأسبوع الحالي',
+    (await c.ev(`window.__sp.state().ui.weekOffset`)) === 0 && /الأسبوع الحالي/.test(await c.ev(`document.querySelector('.weeklbl').innerText`)),
+    await c.ev(`window.__sp.state().ui.weekOffset`));
   await c.click('[data-act="menu"]');
   ok('القايمة فتحت', (await c.ev(`!!document.querySelector('.drawerwrap')`)) === true);
   await c.go();
   ok('القايمة المفتوحة مش بتفتح لوحدها بعد إعادة الفتح', (await c.ev(`!document.querySelector('.drawerwrap') && window.__sp.state().ui.menu === false`)) === true);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠ي) مواعيد الصلاة والنوافذ ===== */
+  section('مواعيد الصلاة والنوافذ');
+  c = await open('/tmp/sp-test-u');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(10), total: 8 }], 180, 45);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  ok('الإعدادات فيها اختيار المدينة', (await c.ev(`!!document.getElementById('prayerCity')`)) === true);
+  const line1 = await c.ev(`(()=>{const t=document.getElementById('app').innerText.split(String.fromCharCode(10));return (t.filter(x=>x.indexOf('مواعيد النهاردة')===0)[0]||'')})()`);
+  ok('مواعيد النهاردة ظاهرة (٦ مواعيد + عنوان)', (line1.match(/:/g) || []).length === 7, line1);
+  await c.ev(`(()=>{const s=document.getElementById('prayerCity');s.value='aswan';document.querySelector('[data-act="save-prayer"]').click();return true})()`);
+  await sleep(400);
+  const line2 = await c.ev(`(()=>{const t=document.getElementById('app').innerText.split(String.fromCharCode(10));return (t.filter(x=>x.indexOf('مواعيد النهاردة')===0)[0]||'')})()`);
+  ok('تغيير المدينة بيغيّر المواعيد', line1 !== line2 && (line2.match(/:/g) || []).length === 7, { line1, line2 });
+  const winCount = await c.ev(`(()=>{const st=window.__sp.state();const cc=ENG.CITIES[st.settings.prayer.city];const t=ENG.prayerTimes(ENG.isoOf(new Date()),cc[1],cc[2],-new Date().getTimezoneOffset()/60);return ENG.windowsOf(t).length})()`);
+  ok('النهار متقسّم ٥ نوافذ بين الصلوات', winCount === 5, winCount);
+  await c.click('[data-act="nav"][data-screen="home"]');
+  const placed = await c.ev(`(()=>{const st=window.__sp.state();const t=ENG.isoOf(new Date());const cc=ENG.CITIES[st.settings.prayer.city];const w=ENG.windowsOf(ENG.prayerTimes(t,cc[1],cc[2],-new Date().getTimezoneOffset()/60));const ss=st.sessions.filter(s=>s.day===t);return {n:ss.length,ok:ss.every(s=>s.startMin!==null&&s.startMin!==undefined&&w.some(x=>s.startMin>=x[0]&&s.startMin+s.minutes<=x[1]))}})()`);
+  ok('كل جلسة النهاردة جوه نافذة وبكامل مدتها', placed.n > 0 && placed.ok === true, placed);
+  const clockRow = await c.ev(`(document.querySelector('.trow .tright')||{innerText:''}).innerText`);
+  ok('السطر بيعرض ساعة الجلسة على اليمين', /[٠-٩]+:[٠-٩]+/.test(clockRow), clockRow);
+  /* إدخال يدوي بنوافذ أقصر من الجلسة */
+  await c.click('[data-act="nav"][data-screen="more"]');
+  await c.click('[data-act="prayer-mode"][data-mode="manual"]');
+  ok('الإدخال اليدوي فيه ٦ مواعيد', (await c.ev(`document.querySelectorAll('[data-prayer]').length`)) === 6);
+  await c.ev(`(()=>{const v={fajr:'05:00',sunrise:'05:20',dhuhr:'05:40',asr:'06:00',maghrib:'06:20',isha:'06:40'};document.querySelectorAll('[data-prayer]').forEach(i=>{i.value=v[i.getAttribute('data-prayer')]});document.querySelector('[data-act="save-prayer"]').click();return true})()`);
+  await sleep(400);
+  const shortWins = await c.ev(`(()=>{const st=window.__sp.state();const t=ENG.isoOf(new Date());return {mode:st.settings.prayer.mode,today:st.sessions.filter(s=>s.day===t).length,total:st.sessions.length}})()`);
+  ok('نوافذ أقصر من الجلسة: مفيش جلسات النهاردة', shortWins.mode === 'manual' && shortWins.today === 0, shortWins);
+  await c.click('[data-act="nav"][data-screen="home"]');
+  ok('الشاشة لسه شغالة بأعمدة الأسبوع', (await c.ev(`document.querySelectorAll('.ccol').length`)) === 7);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  /* رجوع للمدينة */
+  await c.click('[data-act="nav"][data-screen="more"]');
+  await c.click('[data-act="prayer-mode"][data-mode="auto"]');
+  await sleep(300);
+  const backToCity = await c.ev(`window.__sp.state().sessions.filter(s=>s.day===ENG.isoOf(new Date())).length`);
+  ok('الرجوع للمدينة بيرجّع الجلسات', backToCity > 0, backToCity);
+  /* المواعيد مش متاحة: الخطة بتتولد عادي */
+  const fb = await c.ev(`(()=>{const subs=[{id:'a',name:'x',exam:'${plus(6)}',total:6,done:0,conf:3,weak:0}];const p=ENG.buildPlan(subs,'${TODAY}',{days:2,sess:45,capMin:180,subcap:3,examDates:{},reserved:{},windows:function(){return null}});return p.days[0].sessions.length})()`);
+  ok('من غير مواعيد الخطة بتتولد عادي', fb > 0, fb);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

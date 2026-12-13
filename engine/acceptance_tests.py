@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from engine import (build_plan, slack, cumulative_warnings, slots_of, day_slots,
-                    spaced_reviews)
+                    spaced_reviews, city_times, prayer_times, windows_of, window_slots,
+                    place_in_windows)
 
 T = date(2026, 12, 15)          # الثلاثاء
 FAILS = 0
@@ -110,6 +111,50 @@ check('١٠: المراجعة مش بتشيل ولا بتستبدل جلسة ش�
 days = sorted(d for sid, d in added)
 check('١٠: المراجعات متباعدة', all((days[i] - days[i - 1]).days >= 2 for i in range(1, len(days))), days)
 check('١٠: عدد المراجعات محدود', len(added) <= 2, added)
+
+# ---------- ٠.٢.٨: نوافذ الصلاة ----------
+D = date(2026, 12, 14)
+times = city_times('cairo', D, 2.0)
+wins = windows_of(times)
+check('١١: الخمس صلوات بتطلّع ٥ نوافذ', times is not None and len(wins) == 5, wins)
+check('١١: النوافذ مرتبة وكل واحدة ليها طول', all(a < b for a, b in wins), wins)
+check('١١: النوافذ جوه اليوم', all(0 <= a and b <= 24 * 60 for a, b in wins), wins)
+check('١١: المواعيد زي جداول الهيئة المصرية (±دقيقة)',
+      times is not None and abs(times['fajr'] - (5 * 60 + 10)) <= 1 and abs(times['dhuhr'] - (11 * 60 + 50)) <= 1
+      and abs(times['isha'] - (18 * 60 + 20)) <= 1, times)
+
+# نافذة أقصر من الجلسة ملهاش جلسة
+short = {'fajr': 300, 'sunrise': 320, 'dhuhr': 340, 'asr': 360, 'maghrib': 380, 'isha': 400}
+short_wins = windows_of(short)
+check('١١: نافذة ٢٠ دقيقة مش شايلة جلسة ٤٥', window_slots(short_wins, 45) == 0, short_wins)
+subs_p = [dict(id=1, name='رياضة', exam=D + timedelta(days=10), total=8, done=0, conf=3, weak=0)]
+plan_s, _, _ = build_plan(subs_p, D, days=3, normal_min=180, sess=45, windows={D: short_wins})
+check('١١: يوم كله نوافذ قصيرة مبياخدش جلسات', len(plan_s[D]['sessions']) == 0, plan_s[D]['sessions'])
+
+# جلسات النهارده بتقع جوه النوافذ وبكامل مدتها
+plan_w, _, _ = build_plan(subs_p, D, days=3, normal_min=180, sess=45, windows={D: wins})
+starts = plan_w[D]['slots']
+check('١١: كل جلسة ليها بداية جوه نافذة',
+      len(starts) > 0 and all(s is not None and any(a <= s and s + 45 <= b for a, b in wins) for s in starts), starts)
+check('١١: الجلسات مش متداخلة', all(starts[i] + 45 <= starts[i + 1] for i in range(len(starts) - 1)), starts)
+check('١١: عدد الجلسات مبيعديش اللي النوافذ شايلاه',
+      len(plan_w[D]['sessions']) <= window_slots(wins, 45), (plan_w[D]['sessions'], window_slots(wins, 45)))
+
+# تغيير المدينة بيغيّر المواعيد والنوافذ
+aswan = city_times('aswan', D, 2.0)
+check('١١: تغيير المدينة بيغيّر المواعيد',
+      aswan is not None and aswan['fajr'] != times['fajr'] and aswan['maghrib'] != times['maghrib'],
+      (times, aswan))
+check('١١: تغيير المدينة بيغيّر النوافذ', windows_of(aswan) != wins, (wins, windows_of(aswan)))
+
+# المواعيد مش متاحة: الخطة بتتولد عادي على اليوم كله
+plan_fb, _, _ = build_plan(subs_p, D, days=3, normal_min=180, sess=45, windows=None)
+plan_fb2, _, _ = build_plan(subs_p, D, days=3, normal_min=180, sess=45, windows={D: None})
+check('١١: من غير مواعيد الخطة بتتولد عادي',
+      len(plan_fb[D]['sessions']) > 0 and len(plan_fb2[D]['sessions']) == len(plan_fb[D]['sessions']),
+      (len(plan_fb[D]['sessions']), len(plan_fb2[D]['sessions'])))
+check('١١: من غير مواعيد مفيش بدايات مزيفة', plan_fb[D]['slots'] == [None] * len(plan_fb[D]['sessions']), plan_fb[D]['slots'])
+check('١١: الحساب المستحيل بيرجع None', prayer_times(date(2026, 6, 21), 89.0, 31.0, 2.0) is None)
 
 print("\n" + ("كل الاختبارات نجحت" if not FAILS else str(FAILS) + " اختبار فشل"))
 raise SystemExit(1 if FAILS else 0)

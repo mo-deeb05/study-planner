@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مساعد المذاكرة 0.2.7</title>
+<title>مساعد المذاكرة 0.2.8</title>
 <style>
 :root{--bg:#080C0E;--card:rgba(255,255,255,.055);--raised:rgba(255,255,255,.085);--ink:#F2F4F7;--dim:#93A1A8;--silver:#C8CDD4;--line:rgba(255,255,255,.10);--accent:#3ED9C6;--accentink:#06201E;--blur:blur(16px);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -209,7 +209,12 @@ var ENG = (function () {
       var cap = 0, d = today;
       while (d < H) {
         var active = subs.filter(function (s) { return s.exam > d && remaining(s) > 0; });
-        if (active.length) cap += Math.min(daySlots(d, subs, o), subcap * active.length);
+        if (active.length) {
+          var slots = Math.min(daySlots(d, subs, o), subcap * active.length);
+          var win = o.windows ? o.windows(d) : null;
+          if (win && win.length) slots = Math.min(slots, windowSlots(win, o.sess));
+          cap += slots;
+        }
         d = addDays(d, 1);
       }
       if (req > cap) out.push({ exam: H, required: req, capacity: cap, deficit: req - cap });
@@ -220,10 +225,17 @@ var ENG = (function () {
     var wd = parseISO(date).getDay();
     var exam = false;
     if (o.examDates && o.examDates[date]) exam = true;
-    if (exam) return { kind: 'exam', capMin: o.sess, slots: 1 };
-    if (wd === o.bufferWeekday) return { kind: 'buffer', capMin: 0, slots: 0 };
-    if (o.lightWeekdays.indexOf(wd) >= 0) return { kind: 'light', capMin: o.lightMin, slots: slotsOf(o.lightMin, o.sess) };
-    return { kind: 'normal', capMin: o.capMin, slots: slotsOf(o.capMin, o.sess) };
+    var win = o.windows ? o.windows(date) : null;
+    if (!win || !win.length) win = null;
+    var shape;
+    if (exam) shape = { kind: 'exam', capMin: o.sess, slots: 1 };
+    else if (wd === o.bufferWeekday) shape = { kind: 'buffer', capMin: 0, slots: 0 };
+    else if (o.lightWeekdays.indexOf(wd) >= 0) shape = { kind: 'light', capMin: o.lightMin, slots: slotsOf(o.lightMin, o.sess) };
+    else shape = { kind: 'normal', capMin: o.capMin, slots: slotsOf(o.capMin, o.sess) };
+    /* اليوم متقسّم نوافذ بين الصلوات: السعة = اللي النوافذ شايلاه بس */
+    if (win) shape.slots = Math.min(shape.slots, windowSlots(win, o.sess));
+    shape.windows = win;
+    return shape;
   }
   /* buildPlan: توزيع الجلسات. reserved: جلسات مفتوحة محجوزة في يوم معيّن (باقي جلسة جزئية). */
   function buildPlan(subs, today, opts) {
@@ -252,7 +264,9 @@ var ENG = (function () {
           rem[s.id]--; used[s.id] = (used[s.id] || 0) + 1; left--;
         }
       });
-      days.push({ date: date, kind: shape.kind, capMin: shape.capMin, sessions: list, free: left });
+      days.push({ date: date, kind: shape.kind, capMin: shape.capMin, sessions: list, free: left,
+        windows: shape.windows || null,
+        slots: shape.windows ? placeInWindows(list.length, shape.windows, o.sess) : [] });
       var allDone = true;
       subsC.forEach(function (s) { if (rem[s.id] > 0) allDone = false; });
       if (allDone) break;
@@ -282,6 +296,7 @@ var ENG = (function () {
         if (diffDays(d.date, s.exam) <= 0) break;
         if (diffDays(last, d.date) < c.reviewGap) continue;
         d.sessions.push({ subjectId: s.id, type: 'review' });
+        if (d.windows) d.slots = placeInWindows(d.sessions.length, d.windows, 45);
         d.free--;
         placed++;
         last = d.date;
@@ -290,8 +305,126 @@ var ENG = (function () {
     });
     return added;
   }
+  /* ---------- مواعيد الصلاة: حساب فلكي محلي، من غير إنترنت ولا صلاحية موقع ----------
+     نفس طريقة engine/engine.py: الهيئة المصرية العامة للمساحة (فجر ١٩.٥°، عشاء ١٧.٥°)،
+     والعصر على مذهب الشافعي. المخرجات دقايق من نص الليل بالتوقيت المحلي للجهاز. */
+  var CITIES = {
+    cairo: ['القاهرة', 30.0444, 31.2357],
+    giza: ['الجيزة', 30.0131, 31.2089],
+    alexandria: ['الإسكندرية', 31.2001, 29.9187],
+    portsaid: ['بورسعيد', 31.2653, 32.3019],
+    suez: ['السويس', 29.9668, 32.5498],
+    ismailia: ['الإسماعيلية', 30.5965, 32.2715],
+    damietta: ['دمياط', 31.4165, 31.8133],
+    mansoura: ['المنصورة', 31.0409, 31.3785],
+    tanta: ['طنطا', 30.7865, 31.0004],
+    zagazig: ['الزقازيق', 30.5877, 31.5020],
+    banha: ['بنها', 30.4660, 31.1848],
+    shibin: ['شبين الكوم', 30.5540, 31.0090],
+    kafrelsheikh: ['كفر الشيخ', 31.1107, 30.9388],
+    damanhur: ['دمنهور', 31.0341, 30.4682],
+    fayoum: ['الفيوم', 29.3084, 30.8428],
+    benisuef: ['بني سويف', 29.0661, 31.0994],
+    minya: ['المنيا', 28.1099, 30.7503],
+    asyut: ['أسيوط', 27.1809, 31.1837],
+    sohag: ['سوهاج', 26.5591, 31.6957],
+    qena: ['قنا', 26.1551, 32.7160],
+    luxor: ['الأقصر', 25.6872, 32.6396],
+    aswan: ['أسوان', 24.0889, 32.8998],
+    hurghada: ['الغردقة', 27.2579, 33.8116],
+    sharm: ['شرم الشيخ', 27.9158, 34.3300],
+    arish: ['العريش', 31.1316, 33.7984],
+    matrouh: ['مرسى مطروح', 31.3543, 27.2373],
+    kharga: ['الخارجة', 25.4390, 30.5586]
+  };
+  var PORDER = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  var FAJR_ANGLE = 19.5, ISHA_ANGLE = 17.5, SUNRISE_ANGLE = -0.833;
+  function fixAng(a, n) { return a - n * Math.floor(a / n); }
+  function julianDay(y, m, d) {
+    if (m <= 2) { y -= 1; m += 12; }
+    var a = Math.floor(y / 100), b = 2 - a + Math.floor(a / 4);
+    return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + b - 1524.5;
+  }
+  function sunPos(jd) {
+    var D = jd - 2451545.0;
+    var g = fixAng(357.529 + 0.98560028 * D, 360);
+    var q = fixAng(280.459 + 0.98564736 * D, 360);
+    var L = fixAng(q + 1.915 * Math.sin(g * Math.PI / 180) + 0.020 * Math.sin(2 * g * Math.PI / 180), 360);
+    var e = 23.439 - 0.00000036 * D;
+    var ra = fixAng(Math.atan2(Math.cos(e * Math.PI / 180) * Math.sin(L * Math.PI / 180), Math.cos(L * Math.PI / 180)) * 180 / Math.PI, 360) / 15.0;
+    var eqt = q / 15.0 - fixAng(ra, 24);
+    var decl = Math.asin(Math.sin(e * Math.PI / 180) * Math.sin(L * Math.PI / 180)) * 180 / Math.PI;
+    return { decl: decl, eqt: eqt };
+  }
+  function hourAngle(alt, lat, decl) {
+    var den = Math.cos(lat * Math.PI / 180) * Math.cos(decl * Math.PI / 180);
+    if (Math.abs(den) < 1e-9) return null;
+    var c = (Math.sin(alt * Math.PI / 180) - Math.sin(lat * Math.PI / 180) * Math.sin(decl * Math.PI / 180)) / den;
+    if (c < -1 || c > 1) return null;
+    return Math.acos(c) * 180 / Math.PI / 15.0;
+  }
+  function prayerTimes(iso, lat, lon, tzHours) {
+    try {
+      var p = String(iso).split('-').map(Number);
+      var jd = julianDay(p[0], p[1], p[2]) - lon / (15.0 * 24.0);
+      var sp = sunPos(jd);
+      var noon = 12.0 - sp.eqt + tzHours - lon / 15.0;
+      var haFajr = hourAngle(-FAJR_ANGLE, lat, sp.decl);
+      var haSun = hourAngle(SUNRISE_ANGLE, lat, sp.decl);
+      var haIsha = hourAngle(-ISHA_ANGLE, lat, sp.decl);
+      var altAsr = Math.atan(1.0 / (1.0 + Math.tan(Math.abs(lat - sp.decl) * Math.PI / 180))) * 180 / Math.PI;
+      var haAsr = hourAngle(altAsr, lat, sp.decl);
+      if (haFajr === null || haSun === null || haIsha === null || haAsr === null) return null;
+      var raw = { fajr: noon - haFajr, sunrise: noon - haSun, dhuhr: noon, asr: noon + haAsr, maghrib: noon + haSun, isha: noon + haIsha };
+      var out = {};
+      for (var k in raw) {
+        var m = Math.round(raw[k] * 60);
+        if (!isFinite(m) || m < 0 || m >= 1440) return null;
+        out[k] = m;
+      }
+      for (var i = 1; i < PORDER.length; i++) if (out[PORDER[i]] <= out[PORDER[i - 1]]) return null;
+      return out;
+    } catch (e) { return null; }
+  }
+  /* النهار بين الفجر والشروق والظهر والعصر والمغرب والعشاء: [(بداية, نهاية)] بالدقايق */
+  function windowsOf(times) {
+    if (!times) return [];
+    var out = [];
+    for (var i = 0; i < PORDER.length - 1; i++) {
+      var a = times[PORDER[i]], b = times[PORDER[i + 1]];
+      if (a === null || a === undefined || b === null || b === undefined || b <= a) continue;
+      out.push([a, b]);
+    }
+    return out;
+  }
+  function windowSlots(win, sess) {
+    if (!win || !win.length) return 0;
+    var n = 0;
+    win.forEach(function (w) { n += Math.max(0, Math.floor((w[1] - w[0]) / sess)); });
+    return n;
+  }
+  /* يحط n جلسة جوه النوافذ بالترتيب، ويرجّع دقيقة البداية لكل جلسة (null لو مفيش مكان) */
+  function placeInWindows(n, win, sess) {
+    var out = [];
+    if (!win || !win.length) { for (var z = 0; z < n; z++) out.push(null); return out; }
+    var i = 0, cur = win[0][0];
+    for (var s = 0; s < n; s++) {
+      var placed = false;
+      while (i < win.length) {
+        var a = win[i][0], b = win[i][1];
+        if (cur < a) cur = a;
+        if (cur + sess <= b) { out.push(cur); cur += sess; placed = true; break; }
+        i += 1;
+        if (i < win.length) cur = win[i][0];
+      }
+      if (!placed) out.push(null);
+    }
+    return out;
+  }
   return {
     pad: pad, isoOf: isoOf, parseISO: parseISO, addDays: addDays, diffDays: diffDays,
+    CITIES: CITIES, PORDER: PORDER, prayerTimes: prayerTimes, windowsOf: windowsOf,
+    windowSlots: windowSlots, placeInWindows: placeInWindows,
     slotsOf: slotsOf, daysBefore: daysBefore, remaining: remaining, urgency: urgency,
     needNorm: needNorm, confPen: confPen, weakPen: weakPen, score: score, slack: slack,
     order: order, cumulativeWarnings: cumulativeWarnings, dayShape: dayShape, daySlots: daySlots,
@@ -321,6 +454,51 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function now() { return Date.now(); }
   function todayISO() { return ENG.isoOf(new Date()); }
   function fmtDate(iso) { try { return new Date(iso + 'T00:00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return iso; } }
+  /* ---------- مواعيد الصلاة في التطبيق ---------- */
+  function prayerCfg() {
+    return state.settings.prayer || { mode: 'auto', city: 'cairo', manual: {} };
+  }
+  /* فرق التوقيت عن جرينتش لليوم ده بالتوقيت المحلي للجهاز (بيتعامل مع التوقيت الصيفي لوحده) */
+  function tzOffsetHours(iso) {
+    var p = String(iso).split('-').map(Number);
+    return -new Date(p[0], p[1] - 1, p[2], 12, 0, 0).getTimezoneOffset() / 60;
+  }
+  function manualTimes(m) {
+    var out = {}, prev = -1;
+    for (var i = 0; i < ENG.PORDER.length; i++) {
+      var k = ENG.PORDER[i], v = String((m || {})[k] || '').trim();
+      var mm = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(v);
+      if (!mm) return null;
+      var mins = Number(mm[1]) * 60 + Number(mm[2]);
+      if (mins <= prev) return null;
+      out[k] = mins;
+      prev = mins;
+    }
+    return out;
+  }
+  function timesFor(iso) {
+    var cfg = prayerCfg();
+    if (cfg.mode === 'manual') return manualTimes(cfg.manual);
+    var c = ENG.CITIES[cfg.city] || ENG.CITIES.cairo;
+    return ENG.prayerTimes(iso, c[1], c[2], tzOffsetHours(iso));
+  }
+  /* النوافذ بين الصلوات لليوم ده، أو null لو المواعيد مش متاحة (الخطة بترجع لليوم كله) */
+  function windowsFor(iso) {
+    var t = timesFor(iso);
+    return t ? ENG.windowsOf(t) : null;
+  }
+  var PRAYER_LABEL = { fajr: 'الفجر', sunrise: 'الشروق', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  function fmtClock(min) {
+    if (min === null || min === undefined || !isFinite(min)) return '';
+    var h = Math.floor(min / 60), m = Math.round(min % 60);
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return ar(h12) + ':' + ar(m < 10 ? '0' + m : String(m)) + (h < 12 ? ' ص' : ' م');
+  }
+  function fmtClockShort(min) {
+    if (min === null || min === undefined || !isFinite(min)) return '';
+    var h = Math.floor(min / 60), m = Math.round(min % 60);
+    return ar(h) + ':' + ar(m < 10 ? '0' + m : String(m));
+  }
   function fmtDateShort(iso) { try { return new Date(iso + 'T00:00:00').toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }); } catch (e) { return iso; } }
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function uid(p) { return (p || 's') + '-' + Math.random().toString(36).slice(2, 9) + '-' + now().toString(36); }
@@ -350,7 +528,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function blankState() {
     return {
       v: 2,
-      settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], view: 'compact' },
+      settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], view: 'compact',
+        prayer: { mode: 'auto', city: 'cairo', manual: { fajr: '', sunrise: '', dhuhr: '', asr: '', maghrib: '', isha: '' } } },
       subjects: [], sessions: [], plan: null,
       demo: false,
       ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false, weekOffset: 0, openSubject: null, addOpen: false, addMenu: false, addMode: null }
@@ -360,6 +539,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var base = blankState();
     s.v = 2;
     s.settings = Object.assign(base.settings, s.settings || {});
+    s.settings.prayer = Object.assign({ mode: 'auto', city: 'cairo', manual: { fajr: '', sunrise: '', dhuhr: '', asr: '', maghrib: '', isha: '' } }, s.settings.prayer || {});
+    if (!ENG.CITIES[s.settings.prayer.city]) s.settings.prayer.city = 'cairo';
     s.subjects = Array.isArray(s.subjects) ? s.subjects : [];
     s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
     s.ui = Object.assign(base.ui, s.ui || {});
@@ -384,6 +565,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     s.ui.openSubject = null;
     s.ui.detailId = null;
     s.ui.sessionId = null;
+    s.ui.weekOffset = 0;
     return s;
   }
   function load() {
@@ -431,7 +613,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   /* ---------- توليد الخطة ---------- */
   function settingsOpts() {
     var st = state.settings;
-    return { capMin: st.capMin, sess: st.sess, subcap: st.subcap, lightMin: st.lightMin, bufferWeekday: st.bufferWeekday, lightWeekdays: st.lightWeekdays, days: 21 };
+    return { capMin: st.capMin, sess: st.sess, subcap: st.subcap, lightMin: st.lightMin, bufferWeekday: st.bufferWeekday, lightWeekdays: st.lightWeekdays, days: 21, windows: windowsFor };
   }
   function engineSubs() {
     return state.subjects.map(function (s) {
@@ -522,12 +704,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var kept = [];
     plan.days.forEach(function (d) {
       (pinned[d.date] || []).forEach(function (ss) { ss.day = d.date; kept.push(ss); });
-      d.sessions.forEach(function (entry) {
+      d.sessions.forEach(function (entry, idx) {
+        var slot = (d.slots && d.slots[idx] !== undefined) ? d.slots[idx] : null;
         var key = entry.subjectId + '|' + entry.type + '|' + d.date;
         var bucket = existing[key];
         var rec = (bucket && bucket.length) ? bucket.shift() : null;
         if (rec) {
           rec.day = d.date;
+          rec.startMin = slot;
           /* جلسة لسه مبدأتش: تاخد مدة الجلسة الحالية لو الإعداد اتغيّر */
           if (!rec.carry && !rec.pinned && rec.accMin === 0 && rec.state === 'planned') rec.minutes = state.settings.sess;
           kept.push(rec);
@@ -535,7 +719,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         }
         kept.push({
           id: uid('ses'), subjectId: entry.subjectId, type: entry.type, minutes: state.settings.sess,
-          day: d.date, accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
+          day: d.date, startMin: slot, accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
           startDay: null, endDay: null, afterBreak: false, log: []
         });
       });
@@ -1049,7 +1233,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         return '<button class="cblk st-' + st.cls + (x.id === nextId ? ' st-next' : '') + '" data-act="' + act + '" data-id="' + x.id + '">' +
           '<span class="ci">' + st.icon + '</span>' +
           esc(abbrev((subject(x.subjectId) || { name: '—' }).name)) +
-          '<span class="cd">' + fmtDurCell(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</span></button>';
+          '<span class="cd">' + ((x.startMin !== null && x.startMin !== undefined) ? fmtClockShort(x.startMin) : fmtDurCell(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes)) + '</span></button>';
       }).join('');
       var exs = examsOn(d);
       html += '<div class="ccol' + (d === today ? ' today' : '') + '">' +
@@ -1076,7 +1260,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         var ssub = subject(x.subjectId) || { name: '—', exam: todayISO() };
         return '<button class="sblk st-' + st.cls + (x.id === nextId ? ' st-next' : '') + '" data-act="' + act + '" data-id="' + x.id + '">' +
           esc(ssub.name) + ' · ' + esc(x.carry ? 'باقي' : (TYPES[x.type] || x.type)) +
-          '<div class="sd">' + st.icon + ' ' + st.text + ' · ' + fmtDur(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</div>' +
+          '<div class="sd">' + ((x.startMin !== null && x.startMin !== undefined) ? fmtClock(x.startMin) + ' · ' : '') + st.icon + ' ' + st.text + ' · ' + fmtDur(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</div>' +
           '<div class="sd">' + daysLeftText(ssub.exam) + '</div></button>';
       }).join('');
       var exs3 = examsOn(d);
@@ -1130,10 +1314,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var paused = !x.closed && (x.state === 'paused' || x.state === 'frozen');
       var act = (paused || (!x.closed && x.state === 'running')) ? 'resume-cell' : 'cell';
       var dur = x.closed ? fmtDur(x.accMin || x.minutes) : fmtDur(Math.round(remainingMin(x)));
+      var when = (x.startMin !== null && x.startMin !== undefined) ? fmtClock(x.startMin) : dur;
       return '<button class="trow st-' + st.cls + '" data-act="' + act + '" data-id="' + x.id + '">' +
-        '<span class="tright">' + dur + '</span>' +
+        '<span class="tright">' + when + '</span>' +
         '<span class="tdot"></span>' +
-        '<span class="tname">' + esc(sub.name) + '<span class="tmeta">' + esc(x.carry ? 'باقي جلسة' : (TYPES[x.type] || x.type)) + '</span></span>' +
+        '<span class="tname">' + esc(sub.name) + '<span class="tmeta">' + esc(x.carry ? 'باقي جلسة' : (TYPES[x.type] || x.type)) + ' · ' + dur + '</span></span>' +
         '<span class="tst">' + st.icon + ' ' + st.text + '</span></button>';
     }).join('');
     return '<div class="card"><div class="chead">جلسات النهاردة</div>' + rows + '</div>';
@@ -1163,7 +1348,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     html += '<div class="card hero"><div class="muted">' + esc(ss.carry ? 'باقي جلسة' : (TYPES[ss.type] || ss.type)) +
       (ss.afterBreak ? ' · بعد راحة' : '') + '</div>' +
       '<div class="big">' + esc(sub.name) + (ss.label ? ' · ' + esc(ss.label) : '') + '</div>' +
-      '<div class="small">' + fmtDate(ss.day) + ' · ' + st.icon + ' ' + st.text + '</div>' +
+      '<div class="small">' + fmtDate(ss.day) + ((ss.startMin !== null && ss.startMin !== undefined) ? ' · الساعة ' + fmtClock(ss.startMin) : '') + ' · ' + st.icon + ' ' + st.text + '</div>' +
       '<div class="small">المدة ' + fmtDur(ss.minutes) + (ss.accMin > 0 ? ' · مسجل ' + fmtDur(ss.accMin) + ' · فاضل ' + fmtDur(remainingMin(ss)) : '') + '</div>' +
       (ss.afterBreak && ss.breakMin ? '<div class="small">راحة ' + esc(ss.breakText || (ss.breakMin + ' دقيقة')) + ' قبلها</div>' : '') +
       '<div class="small">' + esc(reasonLine(sub)) + '</div>';
@@ -1302,6 +1487,35 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     });
     return html;
   }
+  function prayerCardHTML() {
+    var cfg = prayerCfg();
+    var t = timesFor(todayISO());
+    var wins = windowsFor(todayISO());
+    var cityOpts = Object.keys(ENG.CITIES).map(function (k) {
+      return '<option value="' + k + '"' + (cfg.city === k ? ' selected' : '') + '>' + esc(ENG.CITIES[k][0]) + '</option>';
+    }).join('');
+    var manual = ENG.PORDER.map(function (k) {
+      return '<div style="flex:0 0 46%"><label>' + PRAYER_LABEL[k] + '</label><input data-prayer="' + k + '" placeholder="05:10" value="' + esc((cfg.manual || {})[k] || '') + '"></div>';
+    }).join('');
+    var line = t ? ('مواعيد النهاردة: ' + ENG.PORDER.map(function (k) { return PRAYER_LABEL[k] + ' ' + fmtClock(t[k]); }).join(' · '))
+      : 'المواعيد مش متاحة دلوقتي، والخطة ماشية على اليوم كله من غير تقسيم.';
+    var wline = '';
+    if (wins && wins.length) {
+      var longest = Math.max.apply(null, wins.map(function (w) { return w[1] - w[0]; }));
+      wline = 'النهاردة ' + ar(wins.length) + ' نوافذ بين الصلوات، وأطول نافذة ' + fmtDur(longest) + ' · الجلسة ' + ar(state.settings.sess) + ' دقيقة';
+    }
+    return '<div class="card"><h2>مواعيد الصلاة</h2>' +
+      '<div class="small">بتتحسب على الجهاز من إحداثيات المدينة، من غير إنترنت ولا صلاحية موقع.</div>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<button class="' + (cfg.mode === 'auto' ? 'alt' : 'ghost') + '" data-act="prayer-mode" data-mode="auto">مدينة</button>' +
+      '<button class="' + (cfg.mode === 'manual' ? 'alt' : 'ghost') + '" data-act="prayer-mode" data-mode="manual">إدخال يدوي</button></div>' +
+      (cfg.mode === 'auto'
+        ? '<label>المدينة</label><select id="prayerCity">' + cityOpts + '</select>'
+        : '<label>المواعيد بنظام ٢٤ ساعة</label><div class="row" style="flex-wrap:wrap;gap:8px">' + manual + '</div>') +
+      '<div class="small" style="margin-top:8px">' + line + '</div>' +
+      (wline ? '<div class="small">' + wline + '</div>' : '') +
+      '<button data-act="save-prayer">احفظ مواعيد الصلاة</button></div>';
+  }
   function screenMore() {
     return '<p class="sub">التصدير والاستيراد، وسقف اليوم ومدة الجلسة.</p>' +
       '<div class="card"><h2>الإعدادات</h2>' +
@@ -1311,6 +1525,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (state.settings.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
       '</select><button data-act="save-settings">احفظ الإعدادات</button></div>' +
+      prayerCardHTML() +
       '<div class="card"><h2>تصدير</h2><p class="small">ملف JSON واحد فيه كل حاجة: المواد، الجلسات، والسجل.</p>' +
       '<button data-act="export">صدّر ملف</button><div id="exportMsg" class="small"></div></div>' +
       '<div class="card"><h2>استيراد</h2>' +
@@ -1319,7 +1534,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.7 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.8 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -1485,6 +1700,40 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       save(); render(); return;
     }
     if (act === 'undo') { if (state.ui.banner && state.ui.banner.snap) restore(state.ui.banner.snap); state.ui.banner = null; save(); render(); return; }
+    if (act === 'prayer-mode') {
+      var pc0 = prayerCfg();
+      var mode = el.getAttribute('data-mode');
+      if (mode === 'manual') {
+        var city = ENG.CITIES[pc0.city] || ENG.CITIES.cairo;
+        var tt = ENG.prayerTimes(todayISO(), city[1], city[2], tzOffsetHours(todayISO()));
+        var man = pc0.manual || {};
+        if (tt) {
+          ENG.PORDER.forEach(function (k) {
+            if (!man[k]) man[k] = (tt[k] < 600 ? '0' : '') + Math.floor(tt[k] / 60) + ':' + (tt[k] % 60 < 10 ? '0' : '') + (tt[k] % 60);
+          });
+        }
+        pc0.manual = man;
+      }
+      pc0.mode = mode;
+      state.settings.prayer = pc0;
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'save-prayer') {
+      var pc1 = prayerCfg();
+      var sel = document.getElementById('prayerCity');
+      if (sel) pc1.city = sel.value;
+      var man2 = pc1.manual || {};
+      document.querySelectorAll('[data-prayer]').forEach(function (inp) {
+        man2[inp.getAttribute('data-prayer')] = String(inp.value || '').trim();
+      });
+      pc1.manual = man2;
+      if (pc1.mode === 'manual' && !manualTimes(man2)) {
+        alert('المواعيد لازم تكون بنظام ٢٤ ساعة وبالترتيب: فجر، شروق، ظهر، عصر، مغرب، عشاء.');
+        return;
+      }
+      state.settings.prayer = pc1;
+      rebuild(false); save(); render(); return;
+    }
     if (act === 'save-settings') {
       var sh = Number(document.getElementById('capH').value) || 0;
       var sm = Number(document.getElementById('capM').value) || 0;
@@ -1561,7 +1810,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.2.7', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.2.8', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
