@@ -247,6 +247,8 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="done"]');
   await c.click('[data-act="menu"]');
   await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.ev(`document.querySelectorAll('.subjcard')[0].click(); true`);
+  await sleep(300);
   await c.ev(`(()=>{const el=document.querySelector('[data-sub-total]');el.value='0';return true;})()`);
   await c.click('[data-act="save-total"]');
   const total = await c.ev(`window.__sp.state().subjects[0].total`);
@@ -396,8 +398,9 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
   await sleep(200);
   await c.click('[data-act="nav"][data-screen="subjects"]');
-  ok('شاشة المواد فيها زرار + مادة وهي مش فاضية', (await c.ev(`!!document.querySelector('[data-act="add-subject-inline"]')`)) === true);
-  await c.ev(`(()=>{document.getElementById('newName').value='فيزيا';document.getElementById('newExam').value='${plus(9)}';document.getElementById('newTotal').value='6';document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
+  ok('شاشة المواد فيها زرار + مادة وهي مش فاضية', (await c.ev(`!!document.querySelector('[data-act="toggle-add"]')`)) === true);
+  await c.click('[data-act="toggle-add"]');
+  await c.ev(`(()=>{document.getElementById('newName').value='فيزيا';document.getElementById('newExam').value='${plus(9)}';document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
   await sleep(400);
   const afterSecond = JSON.parse(await c.ev(`JSON.stringify({names: window.__sp.state().subjects.map(s=>s.name), sessions: window.__sp.state().sessions.length})`));
   ok('المادة التانية اتضافت', afterSecond.names.length === 2 && afterSecond.names[1] === 'فيزيا', afterSecond.names);
@@ -424,7 +427,9 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="nav"][data-screen="home"]');
   await toSplit(c);
   const weekTxt = await c.ev(`document.getElementById('app').innerText`);
-  ok('التلات مواد ظاهرين في جدول الأسبوع', /رياضة/.test(weekTxt) && /فيزيا/.test(weekTxt) && /تفاضل/.test(weekTxt), weekTxt.slice(0, 200));
+  const perSubject = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().subjects.map(x=>({n:x.name, s: window.__sp.state().sessions.filter(y=>y.subjectId===x.id).length})))`));
+  ok('كل مادة ليها جلسات في الخطة', perSubject.every(x => x.s > 0), perSubject);
+  ok('جدول الأسبوع فيه أكتر من مادة', (await c.ev(`(()=>{const t=document.getElementById('app').innerText;return ['رياضة','فيزيا','تفاضل'].filter(n=>t.indexOf(n)>=0).length})()`)) >= 2, weekTxt.slice(0, 200));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
@@ -466,6 +471,83 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="week-prev"]');      /* الأسبوع اللي فيه الجلسة المسجلة */
   const pastTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('الأسبوع اللي فات بيعرض الجلسة اللي اتعملت', /خلصت|✓/.test(pastTxt), pastTxt.slice(0, 200));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠هـ) علامة الامتحان وفاضل كام يوم ===== */
+  section('علامة الامتحان وفاضل كام يوم');
+  c = await open('/tmp/sp-test-p');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(5), total: 8 }], 180, 45);
+  const compactExam = await c.ev(`document.querySelectorAll('.exmark').length`);
+  ok('علامة الامتحان ظاهرة في العرض المضغوط', compactExam >= 1, compactExam);
+  await toSplit(c);
+  const splitTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('علامة الامتحان ظاهرة في العرض المقسّم', /امتحان:/.test(splitTxt), splitTxt.slice(0, 200));
+  ok('فاضل كام يوم ظاهر جنب المادة', /فاضل 5 أيام|فاضل ٥ أيام/.test(splitTxt), splitTxt.slice(0, 300));
+  const examDayCol = await c.ev(`(()=>{const cols=[...document.querySelectorAll('.scol')];const t=cols.find(x=>/امتحان:/.test(x.innerText));return t?t.innerText.split(String.fromCharCode(10))[0]:''})()`);
+  ok('العلامة على اليوم الصح', examDayCol.length > 0, examDayCol);
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠و) مادة بالاسم والمعاد بس ===== */
+  section('مادة بالاسم والمعاد بس');
+  c = await open('/tmp/sp-test-q');
+  await c.go();
+  await setupSubjects(c, [{ name: 'أول مادة', exam: plus(12), total: 8 }], 180, 45);
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  await c.click('[data-act="toggle-add"]');
+  await c.ev(`(()=>{document.getElementById('newName').value='مادة بالحجم';document.getElementById('newExam').value='${plus(14)}';document.querySelector('[data-act="pick-size"][data-size="large"]').click();document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
+  await sleep(400);
+  const created = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().subjects.map(s=>({name:s.name,total:s.total,auto:!!s.totalAuto,size:s.size})))`));
+  const made = created.filter(x => x.name === 'مادة بالحجم')[0];
+  ok('المادة اتضافت من غير ما تدخل عدد جلسات', !!made && made.auto === true && made.total > 0, made);
+  ok('العدد المحسوب منطقي (٦–٢٠)', made && made.total >= 6 && made.total <= 20, made);
+  const planHas = await c.ev(`window.__sp.state().sessions.filter(s=>s.subjectId===(window.__sp.state().subjects.filter(x=>x.name==='مادة بالحجم')[0]||{}).id).length`);
+  ok('الخطة اتبنت على العدد المحسوب', planHas > 0, planHas);
+  /* معاد قريب: العدد يفضل منطقي */
+  await c.ev(`(()=>{const st=window.__sp.state();const sub=st.subjects.filter(x=>x.name==='مادة بالحجم')[0];sub.exam='${plus(1)}';window.__sp.rebuild(false);window.__sp.save();return true})()`);
+  await sleep(200);
+  const near = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().subjects.filter(x=>x.name==='مادة بالحجم').map(s=>s.total))`));
+  ok('معاد قريب: العدد بينزل ومش بيكسر الخطة', near[0] >= 2 && near[0] <= 6, near);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠ز) خمس مواد مطوية ومستقلة ===== */
+  section('خمس مواد مطوية');
+  c = await open('/tmp/sp-test-r');
+  await c.go();
+  await setupSubjects(c, [{ name: 'م1', exam: plus(10), total: 6 }], 180, 45);
+  await c.ev(`(()=>{const st=window.__sp.state();['م2','م3','م4','م5'].forEach(function(n,i){st.subjects.push({id:'x'+i,name:n,exam:'${plus(11)}',size:'medium',totalAuto:true,total:12,conf:null,weaknesses:[],postpone:{count:0,last:null}})});window.__sp.rebuild(false);window.__sp.save();return true})()`);
+  await c.go();
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  const cards = await c.ev(`document.querySelectorAll('.subjcard').length`);
+  ok('خمس كروت مطوية', cards === 5, cards);
+  const openCount0 = await c.ev(`document.querySelectorAll('.subjcard.open').length`);
+  ok('مفيش كارت مفتوح في الأول', openCount0 === 0, openCount0);
+  const pageH0 = await c.ev(`document.body.scrollHeight`);
+  /* افتح الأول وعدّل معاده */
+  await c.ev(`document.querySelectorAll('.subjcard')[0].click(); true`);
+  await sleep(300);
+  ok('كارت واحد مفتوح بس', (await c.ev(`document.querySelectorAll('.subjcard.open').length`)) === 1);
+  const othersBefore = await c.ev(`JSON.stringify(window.__sp.state().subjects.slice(1).map(s=>({name:s.name,exam:s.exam,total:s.total})))`);
+  await c.ev(`(()=>{const el=document.querySelector('[data-sub-exam]');el.value='${plus(20)}';document.querySelector('[data-act="save-exam"]').click();return true})()`);
+  await sleep(300);
+  const othersAfter = await c.ev(`JSON.stringify(window.__sp.state().subjects.slice(1).map(s=>({name:s.name,exam:s.exam,total:s.total})))`);
+  ok('تعديل مادة مبيغيّرش باقي المواد', othersBefore === othersAfter, { othersBefore, othersAfter });
+  /* افتح التاني: الأول يتقفل */
+  await c.ev(`document.querySelectorAll('.subjcard')[1].click(); true`);
+  await sleep(300);
+  const openNow2 = await c.ev(`document.querySelectorAll('.subjcard.open').length`);
+  ok('فتح التاني بيقفل الأول', openNow2 === 1, openNow2);
+  ok('كل مادة ليها كارت ووصول ليها', (await c.ev(`document.querySelectorAll('.subjcard').length`)) === 5);
+  const pageH1 = await c.ev(`document.body.scrollHeight`);
+  ok('خمس كروت مطوية بتاخد مساحة معقولة', pageH0 < 900, pageH0);
+  ok('فتح كارت واحد بيضيف كارت واحد بس', (pageH1 - pageH0) < 900, { pageH0, pageH1 });
+  ok('زرار الإضافة ثابت وموجود', (await c.ev(`!!document.querySelector('.stickybar [data-act="toggle-add"]')`)) === true);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

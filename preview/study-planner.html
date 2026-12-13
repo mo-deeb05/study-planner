@@ -69,6 +69,16 @@ button:active{opacity:.85}
 .sblk .sd{color:var(--dim);font-size:11px;font-weight:500}
 .sleft{margin-top:auto;font-size:11px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px}
 /* شريط دلوقتي الثابت */
+.exmark{display:block;margin-top:2px;font-size:8px;color:var(--ink);border:1px solid var(--silver);border-radius:4px;padding:0 1px}
+.exline{font-size:10px;color:var(--ink);border-top:1px solid var(--silver);margin-top:3px;padding-top:2px}
+.stickybar{position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0 8px;margin:0 0 6px}
+.stickybar button{margin:0}
+.subjcard{width:100%;margin:0 0 8px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-align:right;font-weight:600}
+.subjcard.open{border-color:var(--silver)}
+.subjcard .sname{font-size:16px;font-weight:700}
+.subjcard .smeta{font-size:12px;color:var(--dim);font-weight:500;margin-top:2px}
+.bar{height:6px;border-radius:4px;background:var(--raised);margin-top:6px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--silver)}
 .weeknav{display:flex;align-items:center;gap:8px;margin:0 0 10px}
 .weeknav .navbtn{width:44px;height:40px;flex:none;margin:0;padding:0;font-size:18px;background:var(--raised);border:1px solid var(--line);color:var(--ink);border-radius:10px}
 .weeknav .navbtn.today{width:auto;padding:0 12px;font-size:13px;font-weight:700;border-color:var(--silver)}
@@ -311,7 +321,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], view: 'compact' },
       subjects: [], sessions: [], plan: null,
       demo: false,
-      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false, weekOffset: 0 }
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false, weekOffset: 0, openSubject: null, addOpen: false }
     };
   }
   function normalize(s) {
@@ -429,6 +439,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   }
   function rebuild(keepUndo) {
     var today = todayISO();
+    /* الأعداد المحسوبة تفضل متزامنة مع المعاد والحجم */
+    state.subjects.forEach(function (x) {
+      if (!x.totalAuto) return;
+      var floor = closedCount(x.id);
+      x.total = Math.max(floor, computedTotal(x.exam, x.size));
+    });
     var subs = engineSubs();
     if (!subs.length) { state.plan = null; return []; }
     var before = describePlan(state.sessions);
@@ -944,6 +960,26 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       (away ? '<button class="navbtn today" data-act="week-today">اليوم</button>' : '') +
       '</div>';
   }
+  var SIZES = { small: 'صغيرة', medium: 'متوسطة', large: 'كبيرة' };
+  var SIZE_BASE = { small: 6, medium: 12, large: 20 };
+  /* عدد الجلسات بيتحسب داخليًا: حجم المادة، بس مش أكتر من اللي الأيام شايلاه، ومش أقل من ٢ */
+  function computedTotal(exam, size) {
+    var base = SIZE_BASE[size || 'medium'] || SIZE_BASE.medium;
+    var days = Math.max(ENG.diffDays(todayISO(), exam), 0);
+    var room = Math.max(1, days * state.settings.subcap);
+    return Math.max(2, Math.min(base, room));
+  }
+  function daysLeftText(exam) {
+    var d = ENG.diffDays(todayISO(), exam);
+    if (d < 0) return 'الامتحان فات';
+    if (d === 0) return 'الامتحان النهارده';
+    if (d === 1) return 'فاضل يوم';
+    if (d === 2) return 'فاضل يومين';
+    return 'فاضل ' + ar(d) + ' أيام';
+  }
+  function examsOn(date) {
+    return state.subjects.filter(function (x) { return x.exam === date; });
+  }
   function abbrev(name) {
     var w = String(name || '').replace(/\s*\(.*\)\s*/g, '').trim().split(/\s+/)[0];
     return w.length > 6 ? w.slice(0, 6) : w;
@@ -972,8 +1008,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
           esc(abbrev((subject(x.subjectId) || { name: '—' }).name)) +
           '<span class="cd">' + fmtDurCell(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</span></button>';
       }).join('');
+      var exs = examsOn(d);
       html += '<div class="ccol' + (d === today ? ' today' : '') + '">' +
-        '<div class="cday">' + fmtDayNum(d) + '</div>' +
+        '<div class="cday">' + fmtDayNum(d) + (exs.length ? '<span class="exmark" title="امتحان">امتحان</span>' : '') + '</div>' +
         '<div class="cblocks">' + (blocks || '<div class="cday">—</div>') + '</div>' +
         '<div class="cleft">' + (info.open.length ? 'فاضل ' + fmtDurCell(info.remaining) : '—') + '</div></div>';
     });
@@ -983,8 +1020,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var strip = '<div class="weekstrip">' + days.map(function (d) {
       var info = dayInfo(d);
       var mark = info.open.length ? (info.open.some(function (x) { return x.id === nextId; }) ? '▸' : '○') : (info.done ? '✓' : '—');
+      var exs2 = examsOn(d);
       return '<button class="wcell' + (d === today ? ' today' : '') + '" data-act="jump" data-date="' + d + '">' +
-        fmtDayNum(d) + '<span class="wst">' + mark + '</span></button>';
+        fmtDayNum(d) + '<span class="wst">' + (exs2.length ? 'امتحان' : mark) + '</span></button>';
     }).join('') + '</div>';
     var cols = '<div class="split-scroll" id="splitScroll">' + days.map(function (d) {
       var info = dayInfo(d);
@@ -992,11 +1030,15 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         var st = statusOf(x);
         var paused = !x.closed && (x.state === 'paused' || x.state === 'frozen');
         var act = (paused || (!x.closed && x.state === 'running')) ? 'resume-cell' : 'cell';
+        var ssub = subject(x.subjectId) || { name: '—', exam: todayISO() };
         return '<button class="sblk st-' + st.cls + (x.id === nextId ? ' st-next' : '') + '" data-act="' + act + '" data-id="' + x.id + '">' +
-          esc((subject(x.subjectId) || { name: '—' }).name) + ' · ' + esc(x.carry ? 'باقي' : (TYPES[x.type] || x.type)) +
-          '<div class="sd">' + st.icon + ' ' + st.text + ' · ' + fmtDur(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</div></button>';
+          esc(ssub.name) + ' · ' + esc(x.carry ? 'باقي' : (TYPES[x.type] || x.type)) +
+          '<div class="sd">' + st.icon + ' ' + st.text + ' · ' + fmtDur(x.accMin > 0 && !x.closed ? remainingMin(x) : x.minutes) + '</div>' +
+          '<div class="sd">' + daysLeftText(ssub.exam) + '</div></button>';
       }).join('');
-      return '<div class="scol' + (d === today ? ' today' : '') + '"><div class="shead">' + fmtDate(d) + '</div>' +
+      var exs3 = examsOn(d);
+      return '<div class="scol' + (d === today ? ' today' : '') + '"><div class="shead">' + fmtDate(d) +
+        (exs3.length ? '<div class="exline">امتحان: ' + esc(exs3.map(function (x) { return x.name; }).join('، ')) + '</div>' : '') + '</div>' +
         (blocks || '<div class="small">مفيش جلسات</div>') +
         '<div class="sleft">' + (info.open.length ? 'فاضل ' + fmtDur(info.remaining) : 'خلص') + '</div></div>';
     }).join('') + '</div>';
@@ -1104,37 +1146,50 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     return html;
   }
   function addSubjectFormHTML() {
+    var sizes = Object.keys(SIZES).map(function (k) {
+      return '<button class="ghost sizepick" data-act="pick-size" data-size="' + k + '">' + SIZES[k] + '</button>';
+    }).join('');
     return '<div class="card"><h2>ضيف مادة</h2>' +
       '<label>اسم المادة</label><input id="newName" placeholder="مثال: رياضة ٢">' +
-      '<div class="row"><div><label>معاد الامتحان</label><input id="newExam" type="date" value="' + ENG.addDays(todayISO(), 7) + '"></div>' +
-      '<div><label>جلسات محتاجة</label><input id="newTotal" type="number" min="1" value="8"></div></div>' +
+      '<label>معاد الامتحان</label><input id="newExam" type="date" value="' + ENG.addDays(todayISO(), 7) + '">' +
+      '<label>حجم المادة (اختياري)</label><div class="row" id="sizeRow">' + sizes + '</div>' +
+      '<div class="small">عدد الجلسات بيتحسب لوحده من الحجم ومن الأيام الباقية، وتقدر تعدّله بعدين.</div>' +
       '<button data-act="add-subject-inline">+ مادة</button></div>';
   }
   function screenSubjects() {
-    var html = demoHTML() + '<p class="sub">التغطية، نقاط الضعف المفتوحة، المراجعة الجاية، ومعاد الامتحان.</p>';
-    html += addSubjectFormHTML();
-    if (!state.subjects.length) return html + '<div class="card"><div class="muted">مفيش مواد لسه. اكتب اسم المادة ومعاد الامتحان فوق واضغط «+ مادة».</div></div>';
-    state.subjects.forEach(function (s) {
-      var done = closedCount(s.id), cov = s.total ? Math.round(100 * done / s.total) : 0;
-      var rev = nextReview(s.id);
-      var weak = (s.weaknesses || []).filter(function (w) { return w.open; });
-      var handled = (s.weaknesses || []).filter(function (w) { return !w.open; });
-      html += '<div class="card"><div class="big">' + esc(s.name) + '</div>' +
-        '<div class="small">التغطية: ' + done + ' من ' + s.total + ' جلسة (' + cov + '%)</div>' +
-        '<div class="small">المراجعة الجاية: ' + (rev ? fmtDate(rev) : 'مفيش') + '</div>' +
-        '<div class="small">مرات التأجيل: ' + ((s.postpone && s.postpone.count) || 0) + '</div>' +
-        '<label>معاد الامتحان</label><input data-sub-exam="' + s.id + '" type="date" value="' + esc(s.exam) + '">' +
-        '<button class="ghost" data-act="save-exam" data-id="' + s.id + '">احفظ معاد الامتحان</button>' +
-        '<label>جلسات محتاجة (مش أقل من ' + done + ' المخلصين)</label><input data-sub-total="' + s.id + '" type="number" min="' + done + '" value="' + s.total + '">' +
-        '<button class="ghost" data-act="save-total" data-id="' + s.id + '">احفظ عدد الجلسات</button>' +
-        '<label>نقاط الضعف المفتوحة (' + weak.length + ')</label>' +
+    var html = demoHTML() + '<div class="stickybar"><button data-act="toggle-add">' + (state.ui.addOpen ? '× قفل الإضافة' : '+ مادة') + '</button></div>';
+    if (state.ui.addOpen) html += addSubjectFormHTML();
+    if (!state.subjects.length) return html + '<div class="card"><div class="muted">مفيش مواد لسه. اضغط «+ مادة» فوق.</div></div>';
+    state.subjects.forEach(function (x) {
+      var done = closedCount(x.id), total = x.total || 0, cov = total ? Math.round(100 * done / total) : 0;
+      var isOpen = state.ui.openSubject === x.id;
+      html += '<button class="subjcard' + (isOpen ? ' open' : '') + '" data-act="open-subject" data-id="' + x.id + '">' +
+        '<div class="sname">' + esc(x.name) + '</div>' +
+        '<div class="smeta">امتحان ' + fmtDateShort(x.exam) + ' · ' + daysLeftText(x.exam) + '</div>' +
+        '<div class="smeta">' + ar(done) + ' من ' + ar(total) + ' جلسة (' + ar(cov) + '%)</div>' +
+        '<div class="bar"><i style="width:' + cov + '%"></i></div></button>';
+      if (!isOpen) return;
+      var weak = (x.weaknesses || []).filter(function (w) { return w.open; });
+      var handled = (x.weaknesses || []).filter(function (w) { return !w.open; });
+      var rev = nextReview(x.id);
+      html += '<div class="card"><div class="small">المراجعة الجاية: ' + (rev ? fmtDate(rev) : 'مفيش') + ' · مرات التأجيل: ' + ar((x.postpone && x.postpone.count) || 0) + '</div>' +
+        '<label>معاد الامتحان</label><input data-sub-exam="' + x.id + '" type="date" value="' + esc(x.exam) + '">' +
+        '<button class="ghost" data-act="save-exam" data-id="' + x.id + '">احفظ معاد الامتحان</button>' +
+        '<label>حجم المادة</label><div class="row">' + Object.keys(SIZES).map(function (k) {
+          return '<button class="ghost' + (x.size === k ? ' alt' : '') + '" data-act="set-size" data-id="' + x.id + '" data-size="' + k + '">' + SIZES[k] + '</button>';
+        }).join('') + '</div>' +
+        '<label>جلسات محتاجة (مش أقل من ' + ar(done) + ' المخلصين)</label><input data-sub-total="' + x.id + '" type="number" min="' + done + '" value="' + total + '">' +
+        '<button class="ghost" data-act="save-total" data-id="' + x.id + '">احفظ عدد الجلسات</button>' +
+        (x.totalAuto ? '<div class="small">العدد ده محسوب تلقائيًا. لو غيّرته بيتثبت.</div>' : '<div class="small">العدد ده انت اللي حاططه.</div>') +
+        '<label>نقاط الضعف المفتوحة (' + ar(weak.length) + ')</label>' +
         (weak.length ? weak.map(function (w) {
           return '<div class="list" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>' + esc(w.text) + '</span>' +
-            '<button class="ghost" style="width:auto;margin:0;padding:6px 10px;font-size:13px" data-act="close-weak" data-id="' + s.id + '" data-w="' + w.id + '">اتظبطت</button></div>';
+            '<button class="ghost" style="width:auto;margin:0;padding:6px 10px;font-size:13px" data-act="close-weak" data-id="' + x.id + '" data-w="' + w.id + '">اتظبطت</button></div>';
         }).join('') : '<div class="muted">مفيش</div>') +
-        (handled.length ? '<div class="small">اتظبطت قبل كده: ' + handled.length + '</div>' : '') +
-        '<div class="row"><div><input id="weak-' + s.id + '" placeholder="نقطة ضعف جديدة"></div>' +
-        '<div style="flex:0 0 96px"><button class="ghost" data-act="add-weak" data-id="' + s.id + '">ضيف</button></div></div></div>';
+        (handled.length ? '<div class="small">اتظبطت قبل كده: ' + ar(handled.length) + '</div>' : '') +
+        '<div class="row"><div><input id="weak-' + x.id + '" placeholder="نقطة ضعف جديدة"></div>' +
+        '<div style="flex:0 0 96px"><button class="ghost" data-act="add-weak" data-id="' + x.id + '">ضيف</button></div></div>' +
+        '<button class="ghost" data-act="del-subject2" data-id="' + x.id + '">امسح المادة</button></div>';
     });
     return html;
   }
@@ -1155,7 +1210,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.5 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.6 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -1335,16 +1390,49 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var floor = closedCount(tid), want = Number(tin ? tin.value : 0);
       if (!isFinite(want) || want < floor) { alert('مينفعش أقل من ' + floor + ' جلسة خلصتها بالفعل.'); want = floor; if (tin) tin.value = String(floor); }
       tsub.total = Math.max(floor, Math.round(want));
+      tsub.totalAuto = false;
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'toggle-add') { state.ui.addOpen = !state.ui.addOpen; state.ui.openSubject = null; save(); render(); return; }
+    if (act === 'pick-size') {
+      state.ui.newSize = el.getAttribute('data-size');
+      document.querySelectorAll('.sizepick').forEach(function (b) {
+        b.className = 'ghost sizepick' + (b.getAttribute('data-size') === state.ui.newSize ? ' alt' : '');
+      });
+      return;
+    }
+    if (act === 'open-subject') {
+      var oid = el.getAttribute('data-id');
+      state.ui.openSubject = (state.ui.openSubject === oid) ? null : oid;
+      state.ui.addOpen = false;
+      save(); render(); return;
+    }
+    if (act === 'set-size') {
+      var ssub = subject(el.getAttribute('data-id'));
+      ssub.size = el.getAttribute('data-size');
+      ssub.totalAuto = true;
+      ssub.total = computedTotal(ssub.exam, ssub.size);
+      rebuild(false); save(); render(); return;
+    }
+    if (act === 'del-subject2') {
+      var did = el.getAttribute('data-id');
+      if (!confirm('هتمسح المادة وكل جلساتها. تمام؟')) return;
+      state.subjects = state.subjects.filter(function (x) { return x.id !== did; });
+      state.sessions = state.sessions.filter(function (x) { return x.subjectId !== did; });
+      state.ui.openSubject = null;
       rebuild(false); save(); render(); return;
     }
     if (act === 'add-subject-inline') {
-      var nm = document.getElementById('newName'), ex = document.getElementById('newExam'), tt = document.getElementById('newTotal');
-      var name = nm ? nm.value.trim() : '', exam = ex ? ex.value : '', total = Number(tt ? tt.value : 0);
-      if (!name || !exam || !(total > 0)) { alert('اكتب اسم المادة ومعاد الامتحان وعدد الجلسات.'); return; }
+      var nm = document.getElementById('newName'), ex = document.getElementById('newExam');
+      var name = nm ? nm.value.trim() : '', exam = ex ? ex.value : '';
+      if (!name || !exam) { alert('اكتب اسم المادة ومعاد الامتحان.'); return; }
+      var size = state.ui.newSize || 'medium';
       state.subjects.push({
         id: 'sub-' + Math.random().toString(36).slice(2, 8), name: name, exam: exam,
-        total: Math.round(total), conf: null, weaknesses: [], postpone: { count: 0, last: null }
+        size: size, totalAuto: true, total: computedTotal(exam, size),
+        conf: null, weaknesses: [], postpone: { count: 0, last: null }
       });
+      state.ui.newSize = null;
       rebuild(false); save(); render(); return;
     }
     if (act === 'add-weak') {
@@ -1358,7 +1446,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.2.5', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.2.6', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
