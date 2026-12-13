@@ -7,7 +7,7 @@
 <style>
 :root{--bg:#0f1720;--card:#182430;--ink:#eaf1f8;--dim:#9fb0c0;--accent:#38bdf8;--warn:#fbbf24;--ok:#34d399;--line:#24333f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:14px 14px 92px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding:14px}
 h1{font-size:19px;margin:0 0 2px}
 h2{font-size:16px;margin:0 0 10px}
 p.sub{color:var(--dim);font-size:13px;margin:0 0 14px}
@@ -36,7 +36,7 @@ button:active{opacity:.85}
 .warn{color:var(--warn);font-size:14px;margin:6px 0}
 .ok{color:var(--ok);font-size:14px;margin:6px 0}
 .muted{color:var(--dim);font-size:13px}
-.nav{position:fixed;inset-inline:0;bottom:0;display:flex;background:#111c26;border-top:1px solid #1e2b36;padding:6px 6px 8px}
+.nav{display:none}
 .nav button{background:none;color:var(--dim);font-size:12px;font-weight:600;margin:0;padding:8px 4px;border-radius:10px}
 .nav button.on{color:var(--accent);background:#16232f}
 .banner{background:#1e2b1f;border:1px solid #2f4a30;border-radius:12px;padding:12px;margin-bottom:12px;font-size:14px}
@@ -519,7 +519,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var el = document.getElementById('timer');
       if (ss && el) el.textContent = mmss(remainingMin(ss));
       var bar = document.getElementById('elapsed');
-      if (ss && bar) bar.textContent = 'معدّي ' + Math.round(liveElapsed(ss)) + ' من ' + targetOf(ss) + ' دقيقة';
+      if (ss && bar) bar.textContent = 'معدّي ' + fmtDur(liveElapsed(ss)) + ' من ' + fmtDur(targetOf(ss));
     }, 1000);
     cpHandle = setInterval(function () {
       var ss = sessionById(state.ui.sessionId);
@@ -928,7 +928,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var html = '<h1>' + esc(sub.name) + '</h1><p class="sub">' + esc(TYPES[ss.type] || ss.type) +
       (ss.label ? ' · ' + esc(ss.label) : '') + '</p>';
     html += '<div class="card hero"><div class="timer" id="timer">' + mmss(remainingMin(ss)) + '</div>' +
-      '<div class="small" id="elapsed" style="text-align:center">معدّي ' + Math.round(liveElapsed(ss)) + ' من ' + targetOf(ss) + ' دقيقة</div>';
+      '<div class="small" id="elapsed" style="text-align:center">معدّي ' + fmtDur(liveElapsed(ss)) + ' من ' + fmtDur(targetOf(ss)) + '</div>';
     if (frozen) {
       html += '<div class="banner" style="margin-top:12px">التطبيق اتقفل والجلسة وقفت عند آخر حفظ (' + mmss(remainingMin(ss)) + ' فاضل). الوقت اللي التطبيق كان مقفول مش محسوب.</div>' +
         '<button data-act="resume">كمّل من هنا</button>' +
