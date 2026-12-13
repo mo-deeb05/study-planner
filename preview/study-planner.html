@@ -306,7 +306,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0], view: 'compact' },
       subjects: [], sessions: [], plan: null,
       demo: false,
-      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null }
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null, detailId: null, menu: false, importPreview: null, setupAdd: false }
     };
   }
   function normalize(s) {
@@ -830,7 +830,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<div><input id="capM" type="number" min="0" max="59" step="5" value="' + (st.capMin % 60) + '"><span class="small">دقيقة</span></div></div>' +
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (st.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
-      '</select><button data-act="save-setup">احفظ وابدأ</button></div>';
+      '</select><button data-act="save-setup">' + (state.subjects.length ? 'ضيف المواد دي للخطة' : 'احفظ وابدأ') + '</button></div>';
   }
   function statusOf(ss) {
     if (ss.closed) return { cls: 'done', icon: '✓', text: 'خلصت' };
@@ -851,6 +851,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<div class="dhead">مساعد المذاكرة</div>' +
       '<button class="ditem" data-act="nav" data-screen="home">الأسبوع</button>' +
       '<button class="ditem" data-act="nav" data-screen="subjects">المواد ومواعيد الامتحانات</button>' +
+      '<button class="ditem" data-act="nav" data-screen="setup">إضافة مواد وإعداد البداية</button>' +
       '<button class="ditem" data-act="nav" data-screen="more">الإعدادات والتصدير والاستيراد</button>' +
       '</div></div>';
   }
@@ -1069,9 +1070,17 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     }
     return html;
   }
+  function addSubjectFormHTML() {
+    return '<div class="card"><h2>ضيف مادة</h2>' +
+      '<label>اسم المادة</label><input id="newName" placeholder="مثال: رياضة ٢">' +
+      '<div class="row"><div><label>معاد الامتحان</label><input id="newExam" type="date" value="' + ENG.addDays(todayISO(), 7) + '"></div>' +
+      '<div><label>جلسات محتاجة</label><input id="newTotal" type="number" min="1" value="8"></div></div>' +
+      '<button data-act="add-subject-inline">+ مادة</button></div>';
+  }
   function screenSubjects() {
-    var html = '<p class="sub">التغطية، نقاط الضعف المفتوحة، المراجعة الجاية، ومعاد الامتحان.</p>';
-    if (!state.subjects.length) return html + '<div class="card muted">مفيش مواد. ضيفها من الإعدادات.</div>';
+    var html = demoHTML() + '<p class="sub">التغطية، نقاط الضعف المفتوحة، المراجعة الجاية، ومعاد الامتحان.</p>';
+    html += addSubjectFormHTML();
+    if (!state.subjects.length) return html + '<div class="card"><div class="muted">مفيش مواد لسه. اكتب اسم المادة ومعاد الامتحان فوق واضغط «+ مادة».</div></div>';
     state.subjects.forEach(function (s) {
       var done = closedCount(s.id), cov = s.total ? Math.round(100 * done / s.total) : 0;
       var rev = nextReview(s.id);
@@ -1113,7 +1122,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.3 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.4 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -1200,6 +1209,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       checkpoint();
       state.ui.screen = el.getAttribute('data-screen');
       state.ui.menu = false;
+      if (state.ui.screen === 'setup') {
+        state.ui.setupAdd = state.subjects.length > 0;
+        draft = { subjects: [{ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' }] };
+      }
       state.ui.banner = null; state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null;
       save(); render(); return;
     }
@@ -1217,14 +1230,21 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var cm = Number(document.getElementById('capM').value) || 0;
       state.settings.capMin = Math.max(15, ch * 60 + cm) || 180;
       state.settings.sess = Number(document.getElementById('sess').value) || 45;
-      state.subjects = subs.map(function (s, i) {
+      var made = subs.map(function (s) {
         return {
-          id: 'sub-' + (i + 1) + '-' + Math.random().toString(36).slice(2, 6),
+          id: 'sub-' + Math.random().toString(36).slice(2, 8),
           name: s.name.trim(), exam: s.exam, total: Math.max(1, Number(s.total)),
           conf: s.conf === '' ? null : Number(s.conf), weaknesses: [], postpone: { count: 0, last: null }
         };
       });
-      state.sessions = [];
+      if (state.subjects.length && state.ui.setupAdd) {
+        /* إضافة مواد على اللي موجود، من غير ما نلمس الجلسات */
+        state.subjects = state.subjects.concat(made);
+      } else {
+        state.subjects = made;
+        state.sessions = [];
+      }
+      state.ui.setupAdd = false;
       state.ui.screen = 'home';
       rebuild(false); save(); render(); return;
     }
@@ -1284,6 +1304,16 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       tsub.total = Math.max(floor, Math.round(want));
       rebuild(false); save(); render(); return;
     }
+    if (act === 'add-subject-inline') {
+      var nm = document.getElementById('newName'), ex = document.getElementById('newExam'), tt = document.getElementById('newTotal');
+      var name = nm ? nm.value.trim() : '', exam = ex ? ex.value : '', total = Number(tt ? tt.value : 0);
+      if (!name || !exam || !(total > 0)) { alert('اكتب اسم المادة ومعاد الامتحان وعدد الجلسات.'); return; }
+      state.subjects.push({
+        id: 'sub-' + Math.random().toString(36).slice(2, 8), name: name, exam: exam,
+        total: Math.round(total), conf: null, weaknesses: [], postpone: { count: 0, last: null }
+      });
+      rebuild(false); save(); render(); return;
+    }
     if (act === 'add-weak') {
       var sid = el.getAttribute('data-id'), w = document.getElementById('weak-' + sid);
       if (w && w.value.trim()) { subject(sid).weaknesses.push({ id: uid('w'), text: w.value.trim(), open: true }); rebuild(false); save(); render(); }
@@ -1295,7 +1325,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.2.3', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.2.4', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });

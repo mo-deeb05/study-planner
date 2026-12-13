@@ -384,6 +384,50 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('التبديل بيرجع للمضغوط', (await c.ev(`window.__sp.state().settings.view`)) === 'compact');
   c.kill(); await sleep(500);
 
+  /* ===== ١٠ج) إضافة مواد بعد الأولى ===== */
+  section('إضافة مواد بعد الأولى');
+  c = await open('/tmp/sp-test-n');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 8 }], 180, 45);
+  const firstCount = await c.ev(`window.__sp.state().subjects.length`);
+  ok('بدأنا بمادة واحدة', firstCount === 1, firstCount);
+  const sessionsBefore = await c.ev(`window.__sp.state().sessions.length`);
+  /* مادة تانية من شاشة المواد نفسها */
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  ok('شاشة المواد فيها زرار + مادة وهي مش فاضية', (await c.ev(`!!document.querySelector('[data-act="add-subject-inline"]')`)) === true);
+  await c.ev(`(()=>{document.getElementById('newName').value='فيزيا';document.getElementById('newExam').value='${plus(9)}';document.getElementById('newTotal').value='6';document.querySelector('[data-act="add-subject-inline"]').click();return true})()`);
+  await sleep(400);
+  const afterSecond = JSON.parse(await c.ev(`JSON.stringify({names: window.__sp.state().subjects.map(s=>s.name), sessions: window.__sp.state().sessions.length})`));
+  ok('المادة التانية اتضافت', afterSecond.names.length === 2 && afterSecond.names[1] === 'فيزيا', afterSecond.names);
+  ok('الخطة اتحدّثت بجلسات المادة الجديدة', afterSecond.sessions > sessionsBefore, { before: sessionsBefore, after: afterSecond.sessions });
+  /* مادة تالتة من القايمة -> شاشة الإعداد */
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="setup"]');
+  const setupShown = await c.ev(`!!document.querySelector('[data-act="save-setup"]')`);
+  ok('القايمة بتوصل لشاشة الإعداد', setupShown === true);
+  await c.ev(`(()=>{document.querySelector('[data-draft="name"]').value='تفاضل';document.querySelector('[data-draft="exam"]').value='${plus(14)}';document.querySelector('[data-draft="total"]').value='10';document.querySelector('[data-act="save-setup"]').click();return true})()`);
+  await sleep(400);
+  const afterThird = JSON.parse(await c.ev(`JSON.stringify({names: window.__sp.state().subjects.map(s=>s.name), sessions: window.__sp.state().sessions.length})`));
+  ok('المادة التالتة اتضافت من غير ما تمسح اللي قبلها', afterThird.names.length === 3 && afterThird.names[2] === 'تفاضل', afterThird.names);
+  ok('الجلسات القديمة فضلت موجودة', afterThird.sessions > sessionsBefore, { before: sessionsBefore, after: afterThird.sessions });
+  /* التلاتة بيظهروا في شاشة المواد وفي جدول الأسبوع */
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="subjects"]');
+  const subsTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('التلات مواد في شاشة المواد', /رياضة/.test(subsTxt) && /فيزيا/.test(subsTxt) && /تفاضل/.test(subsTxt), subsTxt.slice(0, 160));
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="home"]');
+  await toSplit(c);
+  const weekTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('التلات مواد ظاهرين في جدول الأسبوع', /رياضة/.test(weekTxt) && /فيزيا/.test(weekTxt) && /تفاضل/.test(weekTxt), weekTxt.slice(0, 200));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
   /* ===== ١١) تصدير واستيراد ملفات ===== */
   section('تصدير واستيراد');
   c = await open('/tmp/sp-test-f');
