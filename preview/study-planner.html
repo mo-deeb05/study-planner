@@ -219,7 +219,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       settings: { capMin: 180, sess: 45, subcap: 3, lightMin: 45, bufferWeekday: 5, lightWeekdays: [3, 0] },
       subjects: [], sessions: [], plan: null,
       demo: false,
-      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, sessionId: null }
+      ui: { screen: 'setup', banner: null, offer: null, ask: null, askNames: null, choosePause: null, sessionId: null }
     };
   }
   function normalize(s) {
@@ -229,7 +229,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     s.subjects = Array.isArray(s.subjects) ? s.subjects : [];
     s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
     s.ui = Object.assign(base.ui, s.ui || {});
-    s.ui.banner = null; s.ui.offer = null; s.ui.ask = null; s.ui.askNames = null;
+    s.ui.banner = null; s.ui.offer = null; s.ui.ask = null; s.ui.askNames = null; s.ui.choosePause = null;
     s.subjects.forEach(function (x) {
       if (!Array.isArray(x.weaknesses)) x.weaknesses = [];
       if (!x.postpone) x.postpone = { count: 0, last: null };
@@ -430,6 +430,15 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   }
   function targetOf(ss) { return ss.shortTarget ? Math.min(ss.minutes, ss.shortTarget) : ss.minutes; }
   function remainingMin(ss) { return Math.max(0, targetOf(ss) - liveElapsed(ss)); }
+  function pauseOther(ss) {
+    if (!ss || ss.state !== 'running') return;
+    var delta = ss.checkpointAt ? Math.max(0, (now() - ss.checkpointAt) / 60000) : 0;
+    ss.accMin = Math.min(ss.minutes, ss.accMin + delta);
+    ss.checkpointAt = null;
+    ss.state = 'paused';
+    ss.pinned = true;
+    ss.log.push({ at: now(), min: Math.round(delta * 100) / 100, kind: 'checkpoint' });
+  }
   function checkpoint() {
     var ss = sessionById(state.ui.sessionId);
     if (!ss || ss.state !== 'running' || !ss.checkpointAt) return;
@@ -475,6 +484,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function startSession(id, shortStart) {
     var ss = sessionById(id);
     if (!ss) return;
+    /* جلسة واحدة شغالة بس: التانية تتوقف من غير سؤال */
+    state.sessions.forEach(function (o) { if (o.id !== id && o.state === 'running') pauseOther(o); });
     if (!ss.startDay) ss.startDay = todayISO();
     if (shortStart) ss.shortTarget = SHORT_START_MIN;
     ss.state = 'running';
@@ -488,7 +499,30 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function pauseSession() {
     var ss = sessionById(state.ui.sessionId);
     if (!ss) return;
-    checkpoint(); ss.state = 'paused'; save(); render();
+    checkpoint();
+    ss.state = 'paused';
+    ss.pinned = true;
+    var other = state.sessions.filter(function (o) { return o.id !== ss.id && !o.closed && o.state === 'paused'; })[0];
+    state.ui.sessionId = null;
+    state.ui.screen = 'home';
+    if (other) { state.ui.choosePause = { current: ss.id, other: other.id }; save(); render(); return; }
+    save(); render();
+  }
+  /* اختيار أي جلسة تفضل واقفة: التانية تتقفل جزئي بدقايقها والباقي يرجع للخطة */
+  function resolvePauseChoice(keepId) {
+    var c = state.ui.choosePause;
+    if (!c) return;
+    var keep = sessionById(keepId);
+    var close = sessionById(keepId === c.current ? c.other : c.current);
+    state.ui.choosePause = null;
+    state.ui.sessionId = null;
+    state.ui.screen = 'home';
+    if (close && !close.closed) {
+      if (Math.round(close.accMin) >= 1) closePartial(close, Math.round(close.accMin), 'pause-choice');
+      else { close.state = 'planned'; close.pinned = false; close.checkpointAt = null; close.startDay = null; }
+    }
+    if (keep) { keep.state = 'paused'; keep.pinned = true; }
+    rebuild(false); save(); render();
   }
   function resumeSession() {
     var ss = sessionById(state.ui.sessionId);
@@ -719,6 +753,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       return html + '<div class="card"><h2>مفيش جلسات مفتوحة</h2><p class="muted">كل اللي في الخطة خلص. تقدر تعدّل المواد من شاشة المواد.</p></div>';
     }
     var offer = state.ui.offer, ask = state.ui.ask;
+    if (state.ui.choosePause) {
+      var ca = sessionById(state.ui.choosePause.current), cb = sessionById(state.ui.choosePause.other);
+      var nm = function (x) { var sb = x ? subject(x.subjectId) : null; return sb ? sb.name : 'جلسة'; };
+      return html + '<div class="card hero"><h2>فيه جلسة واقفة بالفعل</h2>' +
+        '<p class="muted">أي واحدة تفضل واقفة؟ التانية هتقفل جزئي بدقايقها والباقي يرجع للخطة.</p>' +
+        '<button data-act="keep-paused" data-id="' + ca.id + '">خلي ' + esc(nm(ca)) + ' هي الواقفة</button>' +
+        '<button class="ghost" data-act="keep-paused" data-id="' + cb.id + '">خلي ' + esc(nm(cb)) + ' هي الواقفة</button></div>';
+    }
     if (state.ui.askNames) {
       var an = state.ui.askNames;
       html += '<div class="card hero"><h2>اسم المهمتين</h2><p class="small">اكتب اسم كل جزء عشان يبقى مهمة معروفة، مش دقايق بس.</p>' +
@@ -761,6 +803,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     html += cardFor(ss, sub, {
       buttons: '<button data-act="start" data-id="' + ss.id + '">ابدأ</button>' +
         '<button class="ghost" data-act="not-now" data-id="' + sub.id + '">مش دي دلوقتي</button>'
+    });
+    var others = state.sessions.filter(function (o) { return o.id !== ss.id && !o.closed && (o.state === 'paused' || o.accMin > 0); });
+    others.forEach(function (o) {
+      var os = subject(o.subjectId);
+      html += '<div class="card"><div class="muted">جلسة تانية مفتوحة</div>' +
+        '<div class="big">' + esc(os ? os.name : '') + '</div>' +
+        '<div class="small">باقي ' + Math.round(remainingMin(o)) + ' دقيقة من ' + o.minutes + '</div>' +
+        '<button class="ghost" data-act="start" data-id="' + o.id + '">كمّل فيها</button></div>';
     });
     html += '<div class="card"><div class="muted">فاضل النهارده</div>' +
       '<div class="big">' + minutesLeftToday() + ' دقيقة</div>' +
@@ -971,7 +1021,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       draft = { subjects: [{ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' }] };
       save(); render(); return;
     }
-    if (act === 'dismiss') { state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null; state.ui.banner = null; save(); render(); return; }
+    if (act === 'keep-paused') { resolvePauseChoice(el.getAttribute('data-id')); return; }
+    if (act === 'dismiss') { state.ui.offer = null; state.ui.ask = null; state.ui.askNames = null; state.ui.banner = null; state.ui.choosePause = null; save(); render(); return; }
     if (act === 'undo') { if (state.ui.banner && state.ui.banner.snap) restore(state.ui.banner.snap); state.ui.banner = null; save(); render(); return; }
     if (act === 'save-settings') {
       state.settings.capMin = Number(document.getElementById('capMin').value) || state.settings.capMin;

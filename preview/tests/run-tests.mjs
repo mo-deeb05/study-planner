@@ -250,7 +250,33 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('اليوم يقفل: الباقي ٣٠ دقيقة رجع للخطة', conv.carries.length === 1 && conv.carries[0] === 30, conv);
   c.kill(); await sleep(500);
 
-  /* ===== ٨) تصدير واستيراد ===== */
+  /* ===== ٨) جلسة شغالة واحدة وجلسة واقفة واحدة ===== */
+  section('جلسة شغالة واحدة وجلسة واقفة واحدة');
+  c = await open('/tmp/sp-test-j');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 12 }, { name: 'إنجليزي', exam: plus(8), total: 12 }], 180, 45);
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  await c.click('[data-act="pause"]');
+  const pausedOnce = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed&&s.state==='paused').map(s=>({min:s.minutes,acc:Math.round(s.accMin)})))`));
+  ok('وقفة واحدة: الجلسة بتفضل مفتوحة ومتوقفة عند ١٥', pausedOnce.length === 1 && pausedOnce[0].acc === 15, pausedOnce);
+  await c.click('[data-act="not-now"]');
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  const runningNow = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({state:s.state,acc:Math.round(s.accMin)})))`));
+  ok('بدء جلسة تانية مش بيقفل الواقفة ومش بيسأل', runningNow.filter(x => x.state === 'paused').length === 1 && runningNow.filter(x => x.state === 'running').length === 1, runningNow);
+  await c.click('[data-act="pause"]');
+  const chooser = await c.ev(`document.getElementById('app').innerText`);
+  ok('وقفة تانية وفيه واحدة واقفة: بيختار', /فيه جلسة واقفة بالفعل/.test(chooser) && /هي الواقفة/.test(chooser), chooser.slice(0, 160));
+  const keepId = await c.ev(`(()=>{const b=document.querySelectorAll('[data-act="keep-paused"]');return b[b.length-1].getAttribute('data-id')})()`);
+  await c.ev(`(()=>{const b=[...document.querySelectorAll('[data-act="keep-paused"]')].find(x=>x.getAttribute('data-id')==='${keepId}');b.click();return true;})()`);
+  await sleep(400);
+  const afterChoice = JSON.parse(await c.ev(`JSON.stringify({open: window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({state:s.state,min:s.minutes,acc:Math.round(s.accMin)})), carries: window.__sp.state().sessions.filter(s=>s.carry).map(s=>s.minutes)})`));
+  ok('الاختيار: واحدة تفضل واقفة والتانية تقفل جزئي بالدقايق', afterChoice.open.filter(x => x.state === 'paused').length === 1, afterChoice);
+  ok('الاختيار: باقي التانية يرجع للخطة', afterChoice.carries.length === 1 && afterChoice.carries[0] === 30, afterChoice);
+  c.kill(); await sleep(500);
+
+  /* ===== ٩) تصدير واستيراد ===== */
   section('تصدير واستيراد');
   c = await open('/tmp/sp-test-f');
   await c.go();
