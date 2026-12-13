@@ -84,11 +84,19 @@ const setupSubjects = async (c, subjects, cap, sess) => {
     await c.ev(`(()=>{const set=(attr,i,v)=>{document.querySelectorAll('[data-draft="'+attr+'"]')[i].value=v;};
       set('name',${i},${JSON.stringify(subjects[i].name)});set('exam',${i},${JSON.stringify(subjects[i].exam)});set('total',${i},'${subjects[i].total}');return true;})()`);
   }
-  await c.ev(`(()=>{document.getElementById('capMin').value='${cap}';document.getElementById('sess').value='${sess}';return true;})()`);
+  await c.ev(`(()=>{document.getElementById('capH').value='${Math.floor(cap / 60)}';document.getElementById('capM').value='${cap % 60}';document.getElementById('sess').value='${sess}';return true;})()`);
   await c.click('[data-act="save-setup"]');
 };
 
 const openCell = async (c) => {
+  const pick = `(()=>{const cells=[...document.querySelectorAll('[data-act="cell"]')].filter(x=>x.className.indexOf('st-done')<0);return cells.length})()`;
+  if ((await c.ev(pick)) === 0) {
+    await c.ev(`(()=>{const b=document.querySelector('[data-act="back"]');if(b){b.click();return true}
+      const m=document.querySelector('[data-act="menu"]');if(m){m.click();return true}return false})()`);
+    await sleep(300);
+    await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n){n.click();return true}return false})()`);
+    await sleep(300);
+  }
   await c.ev(`(()=>{const cells=[...document.querySelectorAll('[data-act="cell"]')].filter(x=>x.className.indexOf('st-done')<0);if(!cells.length)throw new Error('no open cell');cells[0].click();return true})()`);
   await sleep(250);
 };
@@ -105,7 +113,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await setupSubjects(c, [{ name: 'رياضة ٢', exam: plus(6), total: 12 }], 180, 45);
   const home = await c.ev(`document.getElementById('app').innerText`);
   ok('البيت جدول أسبوع: صفوف وخلايا فيها المادة والمدة والحالة', /مخططة/.test(home) && /الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت/.test(home));
-  ok('البيت فيه سطر فاضل النهارده بالدقايق', /فاضل النهارده/.test(home) && /180 دقيقة/.test(home));
+  ok('سطر فاضل النهارده بالساعات', /فاضل النهارده/.test(home) && /٣ ساعات/.test(home), home.slice(0, 160));
   await openCell(c);
   await c.click('[data-act="start"]');
   await advance(c, 15);
@@ -126,7 +134,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const reopen = await c.ev(`document.getElementById('app').innerText`);
   const st = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({min:s.minutes,acc:s.accMin,carry:!!s.carry})))`));
   ok('بعد الفتح: الخطة شايلة ٣٠ دقيقة لسه مطلوبة', st.filter(s => s.carry).reduce((a, s) => a + s.min, 0) === 30, st);
-  ok('بعد الفتح: الخلية بتقول ٣٠ دقيقة', /30\/45/.test(reopen) || /30 دقيقة/.test(reopen), reopen.slice(0, 200));
+  ok('بعد الفتح: الخلية بتبين ٣٠ دقيقة لسه مطلوبة', /باقي · ٣٠|٣٠ من ٤٥/.test(reopen), reopen.slice(0, 220));
   ok('بعد الفتح: العدّاد صفر', (await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`)) === '0');
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
   c.kill(); await sleep(500);
@@ -292,7 +300,59 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('الاختيار: باقي التانية يرجع للخطة', afterChoice.carries.length === 1 && afterChoice.carries[0] === 30, afterChoice);
   c.kill(); await sleep(500);
 
-  /* ===== ٩) تصدير واستيراد ===== */
+  /* ===== ٩) شروط الشكل الخمسة ===== */
+  section('شروط الشكل');
+  c = await open('/tmp/sp-test-k');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 6 }], 180, 45);
+  const cellsTxt = await c.ev(`[...document.querySelectorAll('[data-act="cell"]')].map(x=>x.innerText.split(String.fromCharCode(10)).join(' ')).join(' | ')`);
+  ok('كل خلية فيها المادة والنوع والمدة', /رياضة مذاكرة · ٤٥/.test(cellsTxt), cellsTxt.slice(0, 120));
+  ok('في خلية واحدة بس مكتوب عليها التالي', (await c.ev(`document.querySelectorAll('.st-next').length`)) === 1);
+  ok('اليوم الفاضي سطر قصير مختلف', (await c.ev(`document.querySelectorAll('.wrow.empty').length`)) >= 1);
+  await openCell(c);
+  await c.click('[data-act="start"]');
+  await advance(c, 15);
+  await c.click('[data-act="pause"]');
+  const pausedCell = await c.ev(`(()=>{const x=document.querySelector('[data-act="resume-cell"]');return x?x.innerText.split(String.fromCharCode(10)).join(' '):''})()`);
+  ok('الخلية الواقفة مكتوب عليها كمّل', /كمّل/.test(pausedCell), pausedCell);
+  await c.click('[data-act="resume-cell"]');
+  const resumed = await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>!s.closed).map(s=>s.state))`);
+  ok('الضغط على كمّل بيرجّع الجلسة شغالة', JSON.parse(resumed).indexOf('running') >= 0, resumed);
+  await advance(c, 30);
+  await c.click('[data-act="done"]');
+  const doneCell = await c.ev(`(()=>{const x=document.querySelector('.cell.st-done');return x?x.innerText.split(String.fromCharCode(10)).join(' '):''})()`);
+  ok('الجلسة المخلصة متمايزة', /خلصت/.test(doneCell), doneCell);
+  c.kill(); await sleep(500);
+
+  /* ===== ١٠) المدة بالساعات والدقايق ===== */
+  section('المدة بالساعات والدقايق');
+  c = await open('/tmp/sp-test-l');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(6), total: 8 }], 180, 45);
+  const home180 = await c.ev(`document.getElementById('app').innerText`);
+  ok('سقف ١٨٠ بيتكتب ٣ ساعات', /٣ ساعات/.test(home180), home180.slice(0, 120));
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  await c.ev(`(()=>{document.getElementById('capH').value='1';document.getElementById('capM').value='30';document.querySelector('[data-act="save-settings"]').click();return true})()`);
+  await sleep(300);
+  const home90 = await c.ev(`document.getElementById('app').innerText`);
+  ok('سقف ٩٠ بيتكتب ساعة ونص', /ساعة ونص/.test(home90), home90.slice(0, 140));
+  ok('مفيش "صفر دقيقة" ملزوقة', !/صفر دقيقة/.test(home90));
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="more"]');
+  await c.ev(`(()=>{document.getElementById('capH').value='2';document.getElementById('capM').value='0';document.getElementById('sess').value='60';document.querySelector('[data-act="save-settings"]').click();return true})()`);
+  await sleep(300);
+  await c.ev(`(()=>{document.querySelector('[data-act="menu"]').click();return true})()`);
+  await sleep(200);
+  await c.click('[data-act="nav"][data-screen="home"]');
+  const cells60 = await c.ev(`[...document.querySelectorAll('[data-act="cell"]')].map(x=>x.innerText.split(String.fromCharCode(10)).join(' ')).join(' | ')`);
+  ok('جلسة ٦٠ دقيقة بتتكتب ١س في الخلية', /١س/.test(cells60), cells60.slice(0, 120));
+  ok('سقف ١٢٠ بيتكتب ساعتين', /ساعتين/.test(await c.ev(`document.getElementById('app').innerText`)));
+  c.kill(); await sleep(500);
+
+  /* ===== ١١) تصدير واستيراد ===== */
   section('تصدير واستيراد');
   c = await open('/tmp/sp-test-f');
   await c.go();

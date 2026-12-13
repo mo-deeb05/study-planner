@@ -41,7 +41,22 @@ def order(subs, today, subcap):
         return (crit, -score(s, today), s['exam'], -remaining(s), s['id'])
     return sorted(subs, key=key)
 
-def cumulative_warnings(subs, today, cap_slots, subcap, horizon_days=60):
+def day_slots(d, subs, sess=45, light_min=45, normal_min=180,
+              buffer_weekday=4, light_weekdays=(2, 6)):
+    """سعة اليوم بالسعات حسب نوعه: امتحان ١، احتياطي ٠، خفيف = سقف خفيف ÷ مدة الجلسة، عادي = سقف اليوم ÷ مدة الجلسة."""
+    if any(s['exam'] == d for s in subs):
+        return 1
+    if d.weekday() == buffer_weekday:
+        return 0
+    if d.weekday() in light_weekdays:
+        return slots_of(light_min, sess)
+    return slots_of(normal_min, sess)
+
+
+def cumulative_warnings(subs, today, cap_slots, subcap, horizon_days=60,
+                        sess=45, light_min=45, normal_min=180,
+                        buffer_weekday=4, light_weekdays=(2, 6)):
+    """تنبيه مبكر بالعجز. السعة بتتحسب لكل يوم بنوعه، مش بسقف اليوم العادي."""
     out = []
     exams = sorted({s['exam'] for s in subs if s['exam'] > today})
     for H in exams:
@@ -51,7 +66,8 @@ def cumulative_warnings(subs, today, cap_slots, subcap, horizon_days=60):
         while d < H:
             active = [s for s in subs if s['exam'] > d and remaining(s) > 0]
             if active:
-                cap += min(cap_slots, subcap * len(active))
+                cap += min(day_slots(d, subs, sess, light_min, normal_min, buffer_weekday, light_weekdays),
+                           subcap * len(active))
             d += timedelta(days=1)
         if req > cap:
             out.append({'exam': H, 'required': req, 'capacity': cap, 'deficit': req - cap})
@@ -62,7 +78,9 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
     subs = [dict(s) for s in subs]
     rem = {s['id']: remaining(s) for s in subs}
     plan = {}
-    warn = cumulative_warnings(subs, today, slots_of(normal_min, sess), subcap)
+    warn = cumulative_warnings(subs, today, slots_of(normal_min, sess), subcap,
+                               sess=sess, light_min=light_min, normal_min=normal_min,
+                               buffer_weekday=buffer_weekday, light_weekdays=light_weekdays)
     for i in range(days):
         d = today + timedelta(days=i)
         exams_today = [s for s in subs if s['exam'] == d]

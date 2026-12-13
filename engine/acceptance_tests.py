@@ -1,73 +1,115 @@
 from datetime import date, timedelta
-from engine import build_plan, slack, cumulative_warnings, slots_of
-T = date(2026, 12, 15)
+from engine import (build_plan, slack, cumulative_warnings, slots_of, day_slots,
+                    spaced_reviews)
+
+T = date(2026, 12, 15)          # الثلاثاء
+FAILS = 0
+
+
+def check(name, cond, extra=None):
+    global FAILS
+    print(("PASS  " if cond else "FAIL  ") + name + ("" if cond else "  :: " + str(extra)))
+    if not cond:
+        FAILS += 1
+
+
+def cap_of(p, sess=45, normal_min=180, light_min=45):
+    if p['kind'] == 'exam':
+        return 1
+    if p['kind'] == 'buffer':
+        return 0
+    if p['kind'] == 'light':
+        return slots_of(light_min, sess)
+    return slots_of(normal_min, sess)
+
+
 def show(title, subs, **kw):
     plan, rem, warn = build_plan(subs, T, **kw)
-    print("==", title)
+    print("\n==", title)
     for d, p in list(plan.items())[:6]:
         body = " · ".join(f"{sid}:{t}" for sid, t in p['sessions']) or "—"
         print(f"  {d.strftime('%d/%m')} {p['kind']:7s} | {body}")
     print("   ناقص:", {k: v for k, v in rem.items() if v > 0} or "مفيش")
     print("   تحذير تراكمي:", warn or "مفيش")
-    print()
-
-show("١) ليلة امتحان", [dict(id=1, name='س', exam=T+timedelta(days=1), total=6, done=0, conf=3, weak=2),
-                       dict(id=2, name='ص', exam=T+timedelta(days=3), total=6, done=0, conf=2, weak=1)])
-show("٢) امتحانين نفس اليوم", [dict(id=1, name='ع', exam=T+timedelta(days=3), total=5, done=0, conf=2, weak=3),
-                             dict(id=2, name='ف', exam=T+timedelta(days=3), total=5, done=0, conf=4, weak=1)])
-show("٣) الخلوص", [dict(id=1, name='أ', exam=T+timedelta(days=1), total=1, done=0),
-                  dict(id=2, name='ب', exam=T+timedelta(days=3), total=9, done=0)], normal_min=180)
-show("٤) استحالة جماعية", [dict(id=1, name='م', exam=T+timedelta(days=1), total=3, done=0),
-                          dict(id=2, name='ن', exam=T+timedelta(days=1), total=3, done=0)], normal_min=180)
+    return plan, rem, warn
 
 
-# ===== اختبارات بند ١٠: المراجعات المتباعدة =====
-# كل تأكيد هنا مكتوب على نص البند نفسه، مش على كود الصفحة.
+# ---------- ١) ليلة امتحان ----------
+subs = [dict(id=1, name='س', exam=T + timedelta(days=1), total=6, done=0, conf=3, weak=2),
+        dict(id=2, name='ص', exam=T + timedelta(days=3), total=6, done=0, conf=2, weak=1)]
+plan, rem, warn = show("١) ليلة امتحان", subs)
+day_before = [p for d, p in plan.items() if d == T]
+check('١: تثبيت للمادة اللي امتحانها بكرة في يوم قبل الامتحان',
+      any(t == 'consolidate' and sid == 1 for sid, t in day_before[0]['sessions']), day_before[0]['sessions'])
+check('١: مفيش جلسة للمادة بعد امتحانها',
+      all(not (sid == 1 and d >= subs[0]['exam']) for d, p in plan.items() for sid, t in p['sessions']))
+check('١: مفيش يوم بيتعدى سعته', all(len(p['sessions']) <= cap_of(p) for p in plan.values()))
 
-def _check(name, cond, extra=None):
-    print(("PASS  " if cond else "FAIL  ") + name + ("" if cond else "  :: " + str(extra)))
-    return cond
+# ---------- ٢) امتحانين نفس اليوم ----------
+subs = [dict(id=1, name='ع', exam=T + timedelta(days=3), total=5, done=0, conf=2, weak=3),
+        dict(id=2, name='ف', exam=T + timedelta(days=3), total=5, done=0, conf=4, weak=1)]
+plan, rem, warn = show("٢) امتحانين نفس اليوم", subs)
+check('٢: مفيش جلسة لأي مادة يوم الامتحان ولا بعده',
+      all(not (d >= subs[0]['exam']) for d, p in plan.items() for sid, t in p['sessions']))
+check('٢: تثبيت للمادتين قبل الامتحان المشترك',
+      sum(1 for d, p in plan.items() if d < subs[0]['exam'] for sid, t in p['sessions'] if t == 'consolidate') >= 1)
+check('٢: التحذير بيظهر لما المطلوب يعدّي السعة', bool(warn) == (sum(rem.values()) > 0), (warn, rem))
 
+# ---------- ٣) الخلوص ----------
+subs = [dict(id=1, name='أ', exam=T + timedelta(days=1), total=1, done=0),
+        dict(id=2, name='ب', exam=T + timedelta(days=3), total=9, done=0)]
+plan, rem, warn = show("٣) الخلوص", subs, normal_min=180)
+first_day = plan[T]['sessions']
+check('٣: الخلوص بيتحسب صح (المادة ب خلوصها ≤ ٠)', slack(subs[1], T, 3) <= 0 and slack(subs[0], T, 3) > 0,
+      (slack(subs[0], T, 3), slack(subs[1], T, 3)))
+check('٣: المادة الحرجة بتاخد جلسة في أول يوم',
+      any(sid == 2 and t == 'study' for sid, t in first_day), first_day)
+check('٣: التثبيت بيسبق المذاكرة في نفس اليوم',
+      first_day and first_day[0][1] == 'consolidate', first_day)
 
-def reviews_tests():
-    from engine import spaced_reviews, slots_of
-    fails = 0
+# ---------- ٤) استحالة جماعية ----------
+subs = [dict(id=1, name='م', exam=T + timedelta(days=1), total=3, done=0),
+        dict(id=2, name='ن', exam=T + timedelta(days=1), total=3, done=0)]
+plan, rem, warn = show("٤) استحالة جماعية", subs, normal_min=180)
+check('٤: تحذير عجز للمواد المستحيلة', bool(warn) and warn[0]['deficit'] > 0, warn)
+check('٤: العجز = المطلوب - السعة',
+      warn and warn[0]['deficit'] == warn[0]['required'] - warn[0]['capacity'], warn)
+check('٤: الخطة مش بتتجاوز السقف رغم الاستحالة',
+      all(len(p['sessions']) <= cap_of(p) for p in plan.values()))
 
-    # (١) مادة خلصت جلساتها -> مراجعة تتولد تلقائي
-    subs = [dict(id=1, name='خلصانة', exam=T + timedelta(days=15), total=2, done=2, conf=3, weak=0),
-            dict(id=2, name='شغالين', exam=T + timedelta(days=5), total=6, done=0, conf=3, weak=0)]
-    plan, rem, _ = build_plan(subs, T, normal_min=180, sess=45)
-    plan, added = spaced_reviews(plan, subs, T, sess=45, last_done={1: T})
-    fails += not _check('١٠: المراجعة بتتولد لمادة خلصت', len(added) > 0, added)
+# ---------- ٥) التحذير التراكمي بسعة كل نوع يوم ----------
+check('٥: سعة اليوم الاحتياطي صفر', day_slots(date(2026, 12, 18), subs) == 0, day_slots(date(2026, 12, 18), subs))
+check('٥: سعة اليوم الخفيف سقفه ÷ مدة الجلسة', day_slots(date(2026, 12, 16), subs) == 1, day_slots(date(2026, 12, 16), subs))
+check('٥: سعة اليوم العادي سقفه ÷ مدة الجلسة', day_slots(date(2026, 12, 17), subs) == 4, day_slots(date(2026, 12, 17), subs))
+one = [dict(id=1, name='س', exam=T + timedelta(days=5), total=14, done=0, conf=3, weak=0)]
+real = cumulative_warnings(one, T, slots_of(180, 45), 5, sess=45, light_min=45, normal_min=180)
+naive_cap = 5 * slots_of(180, 45)          # لو كل يوم اتاخد بسقف اليوم العادي
+check('٥: التحذير مبني على سعة الأيام بنوعها', bool(real) and real[0]['capacity'] < naive_cap,
+      {'capacity': real[0]['capacity'] if real else None, 'naive': naive_cap})
+check('٥: العجز ظهر والطريقة القديمة كانت هتخفيه', bool(real) and real[0]['required'] <= naive_cap and real[0]['deficit'] > 0,
+      real)
+check('٥: السعة = مجموع سعات الأيام بنوعها (٤+١+٤+٠+٤)', real and real[0]['capacity'] == 13, real)
 
-    # (٢) مش بعد الامتحان ولا يومه
-    after = [d for d in plan if any(t == 'review' for _, t in plan[d]['sessions']) and (subs[0]['exam'] - d).days <= 0]
-    fails += not _check('١٠: مفيش مراجعة بعد الامتحان', not after, after)
+# ---------- ٦) المراجعات المتباعدة (بند ١٠) ----------
+subs = [dict(id=1, name='خلصانة', exam=T + timedelta(days=15), total=2, done=2, conf=3, weak=0),
+        dict(id=2, name='شغالين', exam=T + timedelta(days=5), total=6, done=0, conf=3, weak=0)]
+plan, rem, _ = build_plan(subs, T, normal_min=180, sess=45)
+plan, added = spaced_reviews(plan, subs, T, sess=45, last_done={1: T})
+check('١٠: المراجعة بتتولد لمادة خلصت', len(added) > 0, added)
+check('١٠: مفيش مراجعة بعد الامتحان',
+      not [d for d in plan if any(t == 'review' for _, t in plan[d]['sessions']) and (subs[0]['exam'] - d).days <= 0])
+check('١٠: مفيش تجاوز لسعة اليوم (مفيش إزاحة لجلسة شغالة)',
+      all(len(plan[d]['sessions']) <= cap_of(plan[d]) for d in plan))
+subs2 = [dict(id=1, name='خلصانة', exam=T + timedelta(days=15), total=1, done=1, conf=3, weak=0),
+         dict(id=2, name='قريبة', exam=T + timedelta(days=3), total=30, done=0, conf=2, weak=0)]
+plan2, _, _ = build_plan(subs2, T, normal_min=180, sess=45)
+before = {d: [t for _, t in plan2[d]['sessions']] for d in plan2}
+plan2, added2 = spaced_reviews(plan2, subs2, T, sess=45, last_done={1: T})
+check('١٠: المراجعة مش بتشيل ولا بتستبدل جلسة شغالة',
+      all(before[d] == [t for _, t in plan2[d]['sessions'] if t != 'review'] for d in plan2))
+days = sorted(d for sid, d in added)
+check('١٠: المراجعات متباعدة', all((days[i] - days[i - 1]).days >= 2 for i in range(1, len(days))), days)
+check('١٠: عدد المراجعات محدود', len(added) <= 2, added)
 
-    # (٣) مش بتزيح جلسة لسه مخلصتش: العدد الكلي ما بيزيدش عن سعة اليوم
-    def cap(d, p):
-        return 1 if p['kind'] == 'exam' else (0 if p['kind'] == 'buffer' else slots_of(180, 45))
-    over = [d for d in plan if len(plan[d]['sessions']) > cap(d, plan[d])]
-    fails += not _check('١٠: مفيش تجاوز لسعة اليوم (مفيش إزاحة لجلسة شغالة)', not over, over)
-
-    # (٤) الأولوية للجلسات اللي لسه مخلصتش: المراجعة مش بتشيل جلسة موجودة
-    subs2 = [dict(id=1, name='خلصانة', exam=T + timedelta(days=15), total=1, done=1, conf=3, weak=0),
-             dict(id=2, name='قريبة', exam=T + timedelta(days=3), total=30, done=0, conf=2, weak=0)]
-    plan2, _, _ = build_plan(subs2, T, normal_min=180, sess=45)
-    before = {d: [t for _, t in plan2[d]['sessions']] for d in plan2}
-    plan2, added2 = spaced_reviews(plan2, subs2, T, sess=45, last_done={1: T})
-    kept = all(before[d] == [t for _, t in plan2[d]['sessions'] if t != 'review'] for d in plan2)
-    fails += not _check('١٠: المراجعة مش بتشيل ولا بتستبدل جلسة شغالة', kept)
-
-    # (٥) التباعد والحد الأقصى
-    days = sorted(d for sid, d in added)
-    spaced = all((days[i] - days[i - 1]).days >= 2 for i in range(1, len(days)))
-    fails += not _check('١٠: المراجعات متباعدة', spaced, days)
-    fails += not _check('١٠: عدد المراجعات محدود', len(added) <= 2, added)
-    return fails
-
-
-if __name__ == '__main__':
-    print('\n== اختبارات المراجعات المتباعدة ==')
-    f = reviews_tests()
-    print('\n' + ('كل اختبارات المراجعات نجحت' if not f else str(f) + ' فشل'))
+print("\n" + ("كل الاختبارات نجحت" if not FAILS else str(FAILS) + " اختبار فشل"))
+raise SystemExit(1 if FAILS else 0)

@@ -65,6 +65,12 @@ button:active{opacity:.85}
 .cell.st-run{background:#123a4d}.cell.st-run .cst{color:#8fd8ff}
 .cell.st-pause{background:#3a2f16}.cell.st-pause .cst{color:#f5cf6b}
 .cell.st-carry{background:#2a2338}.cell.st-carry .cst{color:#d9c8ff}
+.cell.st-next{background:#0f3b52;box-shadow:inset 0 0 0 2px var(--accent)}.cell.st-next .cst{color:#bfe9ff}
+.cell.st-done{opacity:.62}
+.cell.st-done .cdur{text-decoration:line-through}
+.wrow.empty{padding:6px 0}
+.wrow.empty .wday{opacity:.75}
+.wrow.empty .muted{font-size:12px}
 .backbtn{background:#22303c;color:var(--ink);font-weight:600;margin:0 0 12px}
 </style>
 </head>
@@ -106,7 +112,16 @@ var ENG = (function () {
       return a.id - b.id;
     });
   }
-  function cumulativeWarnings(subs, today, capSlots, subcap) {
+  /* سعة اليوم بالسعات حسب نوعه: امتحان ١، احتياطي ٠، خفيف سقفه، عادي سقفه */
+  function daySlots(date, subs, o) {
+    if (subs.some(function (s) { return s.exam === date; })) return 1;
+    var wd = parseISO(date).getDay();
+    if (wd === o.bufferWeekday) return 0;
+    if (o.lightWeekdays.indexOf(wd) >= 0) return slotsOf(o.lightMin, o.sess);
+    return slotsOf(o.capMin, o.sess);
+  }
+  function cumulativeWarnings(subs, today, capSlots, subcap, opts) {
+    var o = Object.assign({ capMin: 180, lightMin: 45, sess: 45, bufferWeekday: 5, lightWeekdays: [3, 0] }, opts || {});
     var out = [], horizons = [], seen = {};
     subs.forEach(function (s) { if (s.exam > today && !seen[s.exam]) { seen[s.exam] = 1; horizons.push(s.exam); } });
     horizons.sort();
@@ -116,7 +131,7 @@ var ENG = (function () {
       var cap = 0, d = today;
       while (d < H) {
         var active = subs.filter(function (s) { return s.exam > d && remaining(s) > 0; });
-        if (active.length) cap += Math.min(capSlots, subcap * active.length);
+        if (active.length) cap += Math.min(daySlots(d, subs, o), subcap * active.length);
         d = addDays(d, 1);
       }
       if (req > cap) out.push({ exam: H, required: req, capacity: cap, deficit: req - cap });
@@ -139,7 +154,7 @@ var ENG = (function () {
     var rem = {};
     subsC.forEach(function (s) { rem[s.id] = remaining(s); });
     var capSlots = slotsOf(o.capMin, o.sess);
-    var warn = cumulativeWarnings(subsC, today, capSlots, o.subcap);
+    var warn = cumulativeWarnings(subsC, today, capSlots, o.subcap, o);
     var days = [];
     for (var i = 0; i < o.days; i++) {
       var date = addDays(today, i);
@@ -201,7 +216,7 @@ var ENG = (function () {
     pad: pad, isoOf: isoOf, parseISO: parseISO, addDays: addDays, diffDays: diffDays,
     slotsOf: slotsOf, daysBefore: daysBefore, remaining: remaining, urgency: urgency,
     needNorm: needNorm, confPen: confPen, weakPen: weakPen, score: score, slack: slack,
-    order: order, cumulativeWarnings: cumulativeWarnings, dayShape: dayShape,
+    order: order, cumulativeWarnings: cumulativeWarnings, dayShape: dayShape, daySlots: daySlots,
     buildPlan: buildPlan, applyReviews: applyReviews
   };
 })();
@@ -232,6 +247,25 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function uid(p) { return (p || 's') + '-' + Math.random().toString(36).slice(2, 9) + '-' + now().toString(36); }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function ar(n) {
+    return String(n).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[Number(d)]; });
+  }
+  /* أي مدة ٦٠ دقيقة أو أكتر تتكتب ساعات ودقايق: ساعة / ساعتين / ٣ ساعات، و٩٠ = ساعة ونص */
+  function fmtDur(m) {
+    m = Math.max(0, Math.round(m));
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h === 0) return ar(m) + ' دقيقة';
+    var hs = h === 1 ? 'ساعة' : (h === 2 ? 'ساعتين' : ar(h) + ' ساعات');
+    if (r === 0) return hs;
+    if (r === 30) return hs + ' ونص';
+    return hs + ' و' + ar(r) + ' دقيقة';
+  }
+  function fmtDurCell(m) {
+    m = Math.max(0, Math.round(m));
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h === 0) return ar(m);
+    return ar(h) + 'س' + (r ? ' ' + ar(r) : '');
+  }
   function mmss(min) { var t = Math.max(0, Math.round(min * 60)); return pad(Math.floor(t / 60)) + ':' + pad(t % 60); }
 
   /* ---------- الحالة والتخزين ---------- */
@@ -400,7 +434,13 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         var key = entry.subjectId + '|' + entry.type + '|' + d.date;
         var bucket = existing[key];
         var rec = (bucket && bucket.length) ? bucket.shift() : null;
-        if (rec) { rec.day = d.date; kept.push(rec); return; }
+        if (rec) {
+          rec.day = d.date;
+          /* جلسة لسه مبدأتش: تاخد مدة الجلسة الحالية لو الإعداد اتغيّر */
+          if (!rec.carry && !rec.pinned && rec.accMin === 0 && rec.state === 'planned') rec.minutes = state.settings.sess;
+          kept.push(rec);
+          return;
+        }
         kept.push({
           id: uid('ses'), subjectId: entry.subjectId, type: entry.type, minutes: state.settings.sess,
           day: d.date, accMin: 0, closed: false, state: 'planned', startedAt: null, checkpointAt: null,
@@ -749,7 +789,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<button class="ghost" data-act="demo">جرّب بمواد تجريبية</button></div>' +
       '<div class="card">' + rows + '<button class="ghost" data-act="add-subject">+ مادة</button></div>' +
       '<div class="card"><h2>الإعدادات</h2>' +
-      '<label>سقف اليوم (دقيقة)</label><input id="capMin" type="number" min="15" step="15" value="' + st.capMin + '">' +
+      '<label>سقف اليوم</label><div class="row"><div><input id="capH" type="number" min="0" max="12" value="' + Math.floor(st.capMin / 60) + '"><span class="small">ساعة</span></div>' +
+      '<div><input id="capM" type="number" min="0" max="59" step="5" value="' + (st.capMin % 60) + '"><span class="small">دقيقة</span></div></div>' +
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (st.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
       '</select><button data-act="save-setup">احفظ وابدأ</button></div>';
@@ -818,25 +859,37 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     }
     return '';
   }
-  function cellHTML(ss) {
+  function cellHTML(ss, isNext) {
     var sub = subject(ss.subjectId), st = statusOf(ss);
-    var dur = (ss.accMin > 0 && !ss.closed) ? (Math.round(remainingMin(ss)) + '/' + ss.minutes) : String(ss.minutes);
-    return '<button class="cell st-' + st.cls + '" data-act="cell" data-id="' + ss.id + '">' +
+    var paused = !ss.closed && (ss.state === 'paused' || ss.state === 'frozen');
+    var running = !ss.closed && ss.state === 'running';
+    var dur;
+    if (ss.accMin > 0 && !ss.closed) dur = fmtDurCell(Math.round(remainingMin(ss))) + ' من ' + fmtDurCell(ss.minutes);
+    else dur = fmtDurCell(ss.minutes);
+    var typeLabel = ss.carry ? 'باقي' : (TYPES[ss.type] || ss.type);
+    var label = paused ? 'كمّل ▶' : (running ? 'شغالة ▶' : (isNext ? 'التالي' : st.text));
+    var cls = 'st-' + st.cls + (isNext && !paused && !running ? ' st-next' : '');
+    var action = paused || running ? 'resume-cell' : 'cell';
+    return '<button class="cell ' + cls + '" data-act="' + action + '" data-id="' + ss.id + '">' +
       '<span class="csub">' + esc(sub ? sub.name : '—') + '</span>' +
-      '<span class="cdur">' + dur + ' دقيقة · ' + esc(ss.carry ? 'باقي' : (TYPES[ss.type] || ss.type)) + '</span>' +
-      '<span class="cst">' + st.text + '</span></button>';
+      '<span class="cdur">' + esc(typeLabel) + ' · ' + dur + '</span>' +
+      '<span class="cst">' + label + '</span></button>';
   }
   function screenHome() {
     var today = todayISO(), days = [], html = topbar('الأسبوع') + drawerHTML() + demoHTML() + bannerHTML() + flowsHTML();
     for (var i = 0; i < 7; i++) days.push(ENG.addDays(today, i));
-    html += '<div class="card"><div class="muted">فاضل النهارده</div><div class="big">' + minutesLeftToday() + ' دقيقة</div>' +
-      '<div class="small">من سقف ' + state.settings.capMin + ' دقيقة · ' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
+    html += '<div class="card"><div class="muted">فاضل النهارده</div><div class="big">' + fmtDur(minutesLeftToday()) + '</div>' +
+      '<div class="small">من سقف ' + fmtDur(state.settings.capMin) + ' · ' + sessionsLeftToday() + ' جلسة لسه مفتوحة النهارده</div></div>';
     html += '<div class="card week">';
+    var nextId = null, ns = nextSession();
+    if (ns && ns.day <= today) nextId = ns.id;
     days.forEach(function (d) {
       var meta = (state.plan && state.plan.days.filter(function (x) { return x.date === d; })[0]) || { kind: 'normal' };
       var list = state.sessions.filter(function (x) { return x.day === d && (!x.closed || x.accMin > 0); });
-      var cells = list.length ? list.map(cellHTML).join('') : '<span class="muted">مفيش جلسات</span>';
-      html += '<div class="wrow' + (d === today ? ' today' : '') + '"><div class="wday">' + fmtDate(d) +
+      var cells = list.length
+        ? list.map(function (x) { return cellHTML(x, d === today && x.id === nextId); }).join('')
+        : '<span class="muted">مفيش جلسات</span>';
+      html += '<div class="wrow' + (d === today ? ' today' : '') + (list.length ? '' : ' empty') + '"><div class="wday">' + fmtDate(d) +
         '<div class="tag">' + (KINDS[meta.kind] || 'عادي') + '</div></div>' +
         '<div class="wcells">' + cells + '</div></div>';
     });
@@ -853,7 +906,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       (ss.afterBreak ? ' · بعد راحة' : '') + '</div>' +
       '<div class="big">' + esc(sub.name) + (ss.label ? ' · ' + esc(ss.label) : '') + '</div>' +
       '<div class="small">' + fmtDate(ss.day) + ' · ' + st.text + '</div>' +
-      '<div class="small">المدة ' + ss.minutes + ' دقيقة' + (ss.accMin > 0 ? ' · مسجل ' + Math.round(ss.accMin) + ' · فاضل ' + Math.round(remainingMin(ss)) : '') + '</div>' +
+      '<div class="small">المدة ' + fmtDur(ss.minutes) + (ss.accMin > 0 ? ' · مسجل ' + fmtDur(ss.accMin) + ' · فاضل ' + fmtDur(remainingMin(ss)) : '') + '</div>' +
       (ss.afterBreak && ss.breakMin ? '<div class="small">راحة ' + esc(ss.breakText || (ss.breakMin + ' دقيقة')) + ' قبلها</div>' : '') +
       '<div class="small">' + esc(reasonLine(sub)) + '</div>';
     if (!ss.closed) {
@@ -953,7 +1006,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function screenMore() {
     return '<h1>إعدادات</h1><p class="sub">التصدير والاستيراد، وسقف اليوم ومدة الجلسة.</p>' +
       '<div class="card"><h2>الإعدادات</h2>' +
-      '<label>سقف اليوم (دقيقة)</label><input id="capMin" type="number" min="15" step="15" value="' + state.settings.capMin + '">' +
+      '<label>سقف اليوم (دلوقتي ' + fmtDur(state.settings.capMin) + ')</label>' +
+      '<div class="row"><div><input id="capH" type="number" min="0" max="12" value="' + Math.floor(state.settings.capMin / 60) + '"><span class="small">ساعة</span></div>' +
+      '<div><input id="capM" type="number" min="0" max="59" step="5" value="' + (state.settings.capMin % 60) + '"><span class="small">دقيقة</span></div></div>' +
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (state.settings.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
       '</select><button data-act="save-settings">احفظ الإعدادات</button></div>' +
@@ -964,7 +1019,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<label>اختار ملف</label><input id="importFile" type="file" accept="application/json,.json">' +
       '<label>أو الزق نص الملف</label><textarea id="importText" placeholder=\'{"v":2,...}\'></textarea>' +
       '<button data-act="import-text">استورد من النص</button><div id="importMsg" class="small"></div></div>' +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.2.1 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function render() {
     var app = document.getElementById('app'), nav = document.getElementById('nav'), s = state.ui.screen;
@@ -1015,6 +1070,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (act === 'noop') return;
     if (act === 'menu') { state.ui.menu = !state.ui.menu; save(); render(); return; }
     if (act === 'close-menu') { state.ui.menu = false; save(); render(); return; }
+    if (act === 'resume-cell') { startSession(el.getAttribute('data-id'), false); return; }
     if (act === 'cell' || act === 'open') {
       state.ui.detailId = el.getAttribute('data-id');
       state.ui.screen = 'detail';
@@ -1038,7 +1094,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       readDraft();
       var subs = draft.subjects.filter(function (s) { return (s.name || '').trim() && s.exam && Number(s.total) > 0; });
       if (!subs.length) { alert('محتاج مادة واحدة على الأقل بمعاد امتحان وعدد جلسات.'); return; }
-      state.settings.capMin = Number(document.getElementById('capMin').value) || 180;
+      var ch = Number(document.getElementById('capH').value) || 0;
+      var cm = Number(document.getElementById('capM').value) || 0;
+      state.settings.capMin = Math.max(15, ch * 60 + cm) || 180;
       state.settings.sess = Number(document.getElementById('sess').value) || 45;
       state.subjects = subs.map(function (s, i) {
         return {
@@ -1089,7 +1147,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     }
     if (act === 'undo') { if (state.ui.banner && state.ui.banner.snap) restore(state.ui.banner.snap); state.ui.banner = null; save(); render(); return; }
     if (act === 'save-settings') {
-      state.settings.capMin = Number(document.getElementById('capMin').value) || state.settings.capMin;
+      var sh = Number(document.getElementById('capH').value) || 0;
+      var sm = Number(document.getElementById('capM').value) || 0;
+      state.settings.capMin = Math.max(15, sh * 60 + sm) || state.settings.capMin;
       state.settings.sess = Number(document.getElementById('sess').value) || state.settings.sess;
       rebuild(false); save(); render(); return;
     }
