@@ -592,7 +592,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="close-add"]');
   ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
   await c.click('[data-act="nav"][data-screen="more"]');
-  ok('وسم النسخة في الصفحة 0.2.8', /0\.2\.8/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('وسم النسخة في الصفحة 0.2.9', /0\.2\.9/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
@@ -664,6 +664,131 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   /* المواعيد مش متاحة: الخطة بتتولد عادي */
   const fb = await c.ev(`(()=>{const subs=[{id:'a',name:'x',exam:'${plus(6)}',total:6,done:0,conf:3,weak:0}];const p=ENG.buildPlan(subs,'${TODAY}',{days:2,sess:45,capMin:180,subcap:3,examDates:{},reserved:{},windows:function(){return null}});return p.days[0].sessions.length})()`);
   ok('من غير مواعيد الخطة بتتولد عادي', fb > 0, fb);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٢) وقت الجلسة بإيدك: ضغط مطوّل وسحب داخل اليوم ===== */
+  section('وقت الجلسة بإيدك: ضغط مطوّل وسحب');
+  c = await open('/tmp/sp-test-v');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(9), total: 12 }], 180, 45);
+  await toSplit(c);
+  const winToday = JSON.parse(await c.ev(`(()=>{const st=window.__sp.state();const t=ENG.isoOf(new Date());const cc=ENG.CITIES[st.settings.prayer.city];const tm=ENG.prayerTimes(t,cc[1],cc[2],-new Date().getTimezoneOffset()/60);return JSON.stringify(ENG.windowsOf(tm))})()`));
+  const startsBefore = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.map(s=>({id:s.id,start:s.startMin,min:s.minutes,day:s.day})))`));
+  const ntPick = startsBefore.filter(s => s.day === TODAY && s.start !== null && s.start !== undefined)[0];
+  ok('قبل السحب: الجلسة واقعة جوه نافذة بكامل مدتها', !!ntPick && winToday.some(w => ntPick.start >= w[0] && ntPick.start + ntPick.min <= w[1]), { ntPick, winToday });
+  const ntInWin = (t, m) => winToday.some(w => t >= w[0] && t + m <= w[1]);
+  const longPressDrag = (id, dy) => c.ev(`(async()=>{
+    const q='[data-id="'+${JSON.stringify(id)}+'"]';
+    const el=document.querySelector('.split-scroll [data-act="cell"]'+q+', .split-scroll [data-act="resume-cell"]'+q+', .compact [data-act="cell"]'+q);
+    if(!el) throw new Error('no cell for '+${JSON.stringify(id)});
+    const r=el.getBoundingClientRect();
+    const x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
+    const base={bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:1,pointerType:'touch',isPrimary:true};
+    el.dispatchEvent(new PointerEvent('pointerdown', base));
+    await new Promise(res=>setTimeout(res,700));
+    const dragging=document.body.classList.contains('dragsess');
+    document.dispatchEvent(new PointerEvent('pointermove', Object.assign({},base,{clientY:y+${dy}})));
+    await new Promise(res=>setTimeout(res,60));
+    document.dispatchEvent(new PointerEvent('pointerup', Object.assign({},base,{clientY:y+${dy}})));
+    await new Promise(res=>setTimeout(res,200));
+    return dragging;
+  })()`);
+  const dragStarted = await longPressDrag(ntPick.id, 100);
+  ok('الضغط المطوّل بيدخل وضع السحب', dragStarted === true, dragStarted);
+  const afterDrag = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.map(s=>({id:s.id,start:s.startMin,min:s.minutes,day:s.day,manual:!!s.manualStart})))`));
+  const ntMoved = afterDrag.filter(s => s.id === ntPick.id)[0];
+  ok('السحب غيّر وقت الجلسة', !!ntMoved && ntMoved.start !== ntPick.start, { before: ntPick, after: ntMoved });
+  ok('الجلسة بقت وقت يدوي', !!ntMoved && ntMoved.manual === true, ntMoved);
+  ok('الجلسة اتحركت جوه نافذة صالحة', !!ntMoved && ntInWin(ntMoved.start, ntMoved.min), { ntMoved, winToday });
+  ok('الجلسة فضلت في نفس اليوم', !!ntMoved && ntMoved.day === ntPick.day, ntMoved && ntMoved.day);
+  const autoStartsBefore = startsBefore.filter(s => s.id !== ntPick.id).map(s => s.id + ':' + s.start).sort().join(',');
+  const autoStartsAfter = afterDrag.filter(s => s.id !== ntPick.id).map(s => s.id + ':' + s.start).sort().join(',');
+  ok('باقي الجلسات ما اتحركتش (التوزيع التلقائي زي ما هو)', autoStartsBefore === autoStartsAfter, { autoStartsBefore, autoStartsAfter });
+  /* سحب بعيد لبرّه: لازم يقف على حدود نافذة صالحة */
+  await longPressDrag(ntPick.id, -1400);
+  const ntFar = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>s.id===${JSON.stringify(ntPick.id)}).map(s=>({start:s.startMin,min:s.minutes}))[0])`));
+  ok('السحب لبرّه النوافذ بيرجع لنافذة صالحة', !!ntFar && ntInWin(ntFar.start, ntFar.min), { ntFar, winToday });
+  /* الوقت اليدوي بيفضل بعد إعادة الفتح */
+  await c.go();
+  const afterReload = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>s.id===${JSON.stringify(ntPick.id)}).map(s=>({start:s.startMin,manual:!!s.manualStart}))[0])`));
+  ok('الوقت اليدوي بيفضل بعد إعادة الفتح', !!afterReload && afterReload.start === ntFar.start && afterReload.manual === true, afterReload);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٣) حاجة طارئة: وقت محجوز والخطة بتتحرك حواليه ===== */
+  section('حاجة طارئة: وقت محجوز والخطة بتتحرك حواليه');
+  c = await open('/tmp/sp-test-w');
+  await c.go();
+  await setupSubjects(c, [{ name: 'رياضة', exam: plus(9), total: 12 }, { name: 'فيزيا', exam: plus(13), total: 12 }], 180, 45);
+  await toSplit(c);
+  const beforeBlock = JSON.parse(await c.ev(`JSON.stringify({total: window.__sp.state().sessions.filter(s=>!s.closed).length, today: window.__sp.state().sessions.filter(s=>!s.closed&&s.day===ENG.isoOf(new Date())).length, later: window.__sp.state().sessions.filter(s=>!s.closed&&s.day>ENG.isoOf(new Date())).length, left: window.__sp.leftToday().minutes})`));
+  ok('قبل الحجز: النهاردة مليانة ٤ جلسات', beforeBlock.today === 4, beforeBlock);
+  await c.ev(`(()=>{const b=[...document.querySelectorAll('[data-act="add-block"]')].find(x=>x.getAttribute('data-date')==='${TODAY}');if(!b)throw new Error('no add-block');b.click();return true})()`);
+  await sleep(350);
+  ok('فيه خانة للوقت المشغول', (await c.ev(`!!document.getElementById('blockMin')`)) === true);
+  await c.ev(`(()=>{document.getElementById('blockMin').value='90';document.getElementById('blockLabel').value='ورقة';document.querySelector('[data-act="block-save"]').click();return true})()`);
+  await sleep(500);
+  const afterBlock = JSON.parse(await c.ev(`JSON.stringify({blocks: window.__sp.state().blocks.map(b=>({min:b.minutes,day:b.day,label:b.label})), total: window.__sp.state().sessions.filter(s=>!s.closed).length, today: window.__sp.state().sessions.filter(s=>!s.closed&&s.day===ENG.isoOf(new Date())).length, later: window.__sp.state().sessions.filter(s=>!s.closed&&s.day>ENG.isoOf(new Date())).length, left: window.__sp.leftToday().minutes})`));
+  ok('الوقت المحجوز اتحفظ بمدة ٩٠ دقيقة', afterBlock.blocks.length === 1 && afterBlock.blocks[0].min === 90, afterBlock.blocks);
+  ok('الجلسات اتحركت مش اتشالت', afterBlock.total === beforeBlock.total, { beforeBlock, afterBlock });
+  ok('يوم الحجز نزل جلستين (٩٠ دقيقة)', afterBlock.today === beforeBlock.today - 2, { beforeBlock, afterBlock });
+  ok('جلسات اتنقلت لأيام بعد كده', afterBlock.later === beforeBlock.later + 2, { beforeBlock, afterBlock });
+  ok('فاضل النهارده نزل بالوقت المحجوز', afterBlock.left === beforeBlock.left - 90, { beforeBlock, afterBlock });
+  const ntBlockTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('الوقت المحجوز ظاهر في جدول الأسبوع', /مشغول|محجوز/.test(ntBlockTxt), ntBlockTxt.slice(0, 200));
+  await c.ev(`(()=>{const b=document.querySelector('[data-act="del-block"]');if(!b)throw new Error('no del-block');b.click();return true})()`);
+  await sleep(500);
+  const afterDel = JSON.parse(await c.ev(`JSON.stringify({blocks: window.__sp.state().blocks.length, today: window.__sp.state().sessions.filter(s=>!s.closed&&s.day===ENG.isoOf(new Date())).length, total: window.__sp.state().sessions.filter(s=>!s.closed).length})`));
+  ok('شيل الحجز بيرجّع الجلسات ليومها', afterDel.blocks === 0 && afterDel.today === beforeBlock.today && afterDel.total === beforeBlock.total, { beforeBlock, afterDel });
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٤) ليلة الامتحان: ليلة متشددة وواضحة في الجدول ===== */
+  section('ليلة الامتحان');
+  c = await open('/tmp/sp-test-x');
+  await c.go();
+  /* مثال صاحب التطبيق: امتحان السبت، ومادة الاتنين. ليلة السبت (الجمعة) لوحدها، وليلة الاتنين (الأحد) لوحدها. */
+  const ntSatOff = (6 - new Date().getDay() + 7) % 7;
+  const ntSat = ntSatOff === 0 ? 7 : ntSatOff;
+  const ntFri = plus(ntSat - 1), ntSun = plus(ntSat + 1);
+  await setupSubjects(c, [{ name: 'امتحان السبت', exam: plus(ntSat), total: 8 }, { name: 'مادة الاتنين', exam: plus(ntSat + 2), total: 8 }], 180, 45);
+  const planDays = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().plan.days.map(d=>({date:d.date,kind:d.kind,eve:d.eve||[]})))`));
+  const friPlan = planDays.filter(d => d.date === ntFri)[0];
+  const satPlan = planDays.filter(d => d.date === plus(ntSat))[0];
+  const sunPlan = planDays.filter(d => d.date === ntSun)[0];
+  ok('الليلة اللي قبل الامتحان متعلّمة كليلة امتحان', !!friPlan && friPlan.eve.length === 1, friPlan);
+  ok('يوم الاحتياطي مش بيلغي ليلة الامتحان', !!friPlan && friPlan.kind === 'eve', friPlan && friPlan.kind);
+  const friWin = JSON.parse(await c.ev(`(()=>{const st=window.__sp.state();const cc=ENG.CITIES[st.settings.prayer.city];const tm=ENG.prayerTimes('${ntFri}',cc[1],cc[2],-new Date().getTimezoneOffset()/60);return JSON.stringify(ENG.windowsOf(tm))})()`));
+  const ntNight = friWin[friWin.length - 1];
+  const friSess = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>s.day==='${ntFri}').map(s=>({type:s.type,start:s.startMin,min:s.minutes,sub:s.subjectId})))`));
+  ok('الليلة فيها تثبيت أو مراجعة للمادة اللي امتحانها بكرة', friSess.some(s => s.type === 'consolidate' || s.type === 'review'), friSess);
+  ok('جلسة الليلة جوه نافذة الليل (المغرب → العشاء)',
+    friSess.length > 0 && friSess.every(s => s.start !== null && s.start >= ntNight[0] && s.start + s.min <= ntNight[1]), { friSess, ntNight });
+  ok('ليلة السبت وليلة الاتنين متعاملين كل واحد لوحده',
+    !!satPlan && satPlan.eve.length === 0 && !!sunPlan && sunPlan.eve.length === 1 && sunPlan.eve[0] !== friPlan.eve[0], { satPlan, sunPlan });
+  await toSplit(c);
+  const ntEveTxt = await c.ev(`document.getElementById('app').innerText`);
+  ok('ليلة الامتحان باينة في الجدول', /ليلة امتحان/.test(ntEveTxt), ntEveTxt.slice(0, 240));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٥) ليلة امتحان في يوم عادي: المادة كلها في الليلة ===== */
+  section('ليلة امتحان في يوم عادي: مذاكرة متشددة في الليلة');
+  c = await open('/tmp/sp-test-y');
+  await c.go();
+  await setupSubjects(c, [{ name: 'امتحان بكرة', exam: plus(1), total: 6 }, { name: 'بعيدة', exam: plus(12), total: 8 }], 180, 45);
+  const eveNow = JSON.parse(await c.ev(`JSON.stringify({day: window.__sp.state().plan.days[0], sessions: window.__sp.state().sessions.filter(s=>s.day===ENG.isoOf(new Date())).map(s=>({type:s.type,start:s.startMin,min:s.minutes,sub:s.subjectId}))})`));
+  ok('النهاردة ليلة امتحان', eveNow.day.eve.length === 1, eveNow.day);
+  const eveMine = eveNow.sessions.filter(s => s.sub === eveNow.day.eve[0]);
+  ok('المادة اللي امتحانها بكرة واخدة أكتر من جلسة في ليلتها (مذاكرة متشددة)', eveMine.length >= 2, eveNow.sessions);
+  ok('المادة واخدة أولوية الليلة قبل باقي المواد', eveNow.sessions.slice(0, eveMine.length).every(s => s.sub === eveNow.day.eve[0]), eveNow.sessions);
+  ok('مفيش تجاوز لسقف المادة في اليوم', eveMine.length <= 3, eveMine.length);
+  const eveWin = JSON.parse(await c.ev(`(()=>{const st=window.__sp.state();const cc=ENG.CITIES[st.settings.prayer.city];const tm=ENG.prayerTimes(ENG.isoOf(new Date()),cc[1],cc[2],-new Date().getTimezoneOffset()/60);return JSON.stringify(ENG.windowsOf(tm))})()`));
+  const eveNight = eveWin[eveWin.length - 1];
+  const ntCons = eveNow.sessions.filter(s => s.type === 'consolidate')[0];
+  ok('التثبيت واقع في الليلة', !!ntCons && ntCons.start >= eveNight[0] && ntCons.start + ntCons.min <= eveNight[1], { ntCons, eveNight });
+  ok('مفيش جلسة برّه نافذة', eveNow.sessions.every(s => s.start !== null && eveWin.some(w => s.start >= w[0] && s.start + s.min <= w[1])), eveNow.sessions);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

@@ -151,6 +151,66 @@ def place_in_windows(n, windows, sess=45):
     return out
 
 
+def night_slots(windows, sess=45):
+    """سعة الليلة: آخر نافذة في النهار (المغرب → العشاء) بالسعات."""
+    if not windows:
+        return 0
+    a, b = windows[-1]
+    return max(0, (b - a) // sess)
+
+
+def eve_subjects(d, subs):
+    """المواد اللي امتحانها بكرة: ليلة الامتحان."""
+    nxt = d + timedelta(days=1)
+    return [s for s in subs if s['exam'] == nxt]
+
+
+def eve_first(ordered, eve_ids):
+    """ليلة الامتحان: مادة الامتحان الأول في الترتيب، وباقي الترتيب زي ما هو."""
+    head = [s for s in ordered if s['id'] in eve_ids]
+    tail = [s for s in ordered if s['id'] not in eve_ids]
+    return head + tail
+
+
+def place_with_night(flags, windows, sess=45):
+    """توزيع بيحترم الليلة: جلسات ليلة الامتحان تاخد آخر نافذة الأول، والباقي من أول النهار.
+    لو الليلة مش شايلة كل جلساتها، الفايض يقع في آخر النهار أقرب ما يكون لليلة."""
+    out = [None] * len(flags)
+    if not windows:
+        return out
+    slots = []
+    for wi, (a, b) in enumerate(windows):
+        t = a
+        while t + sess <= b:
+            slots.append((wi, t))
+            t += sess
+    if not slots:
+        return out
+    last = len(windows) - 1
+    night = [t for wi, t in slots if wi == last]
+    day = [t for wi, t in slots if wi != last]
+    night_items = [i for i, f in enumerate(flags) if f]
+    day_items = [i for i, f in enumerate(flags) if not f]
+    k = 0
+    for i in night_items:
+        if k < len(night):
+            out[i] = night[k]
+            k += 1
+    spare_night = night[k:]
+    end = len(day)
+    for i in night_items[k:]:
+        if end > 0:
+            end -= 1
+            out[i] = day[end]
+    pool = day[:end] + spare_night
+    j = 0
+    for i in day_items:
+        if j < len(pool):
+            out[i] = pool[j]
+            j += 1
+    return out
+
+
 def slots_of(cap_min, sess):
     return cap_min // sess
 
@@ -197,7 +257,7 @@ def day_slots(d, subs, sess=45, light_min=45, normal_min=180,
     if any(s['exam'] == d for s in subs):
         return 1
     if d.weekday() == buffer_weekday:
-        return 0
+        return 1 if eve_subjects(d, subs) else 0
     if d.weekday() in light_weekdays:
         return slots_of(light_min, sess)
     return slots_of(normal_min, sess)
@@ -239,10 +299,12 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
     for i in range(days):
         d = today + timedelta(days=i)
         exams_today = [s for s in subs if s['exam'] == d]
+        eve = eve_subjects(d, subs)
+        eve_ids = [s['id'] for s in eve]
         if exams_today:
             cap_sl, kind = 1, 'exam'
         elif d.weekday() == buffer_weekday:
-            cap_sl, kind = 0, 'buffer'
+            cap_sl, kind = (1, 'eve') if eve_ids else (0, 'buffer')
         elif d.weekday() in light_weekdays:
             cap_sl, kind = slots_of(light_min, sess), 'light'
         else:
@@ -250,21 +312,42 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
         win = windows.get(d) if windows else None
         if win:
             cap_sl = min(cap_sl, window_slots(win, sess))
+            # ليلة الامتحان: لو اليوم نفسه سعته صفر، الليلة لوحدها بتاخد جلسة
+            if eve_ids and cap_sl == 0:
+                cap_sl = min(1, night_slots(win, sess))
         active = [s for s in subs if s['exam'] > d and rem[s['id']] > 0]
         used = {}
         day_plan = []
         left = cap_sl
         if active:
-            for s in order(active, d, subcap):
+            ordr = order(active, d, subcap)
+            if eve_ids:
+                ordr = eve_first(ordr, set(eve_ids))
+            for s in ordr:
                 if (s['exam'] - d).days == 1 and left > 0 and used.get(s['id'], 0) == 0:
                     day_plan.append((s['id'], 'consolidate'))
                     rem[s['id']] -= 1; used[s['id']] = 1; left -= 1
-            for s in order(active, d, subcap):
+            # ليلة الامتحان: مادة خلصت جلساتها تاخد مراجعة في الليلة قبل ما أي مادة تانية تاخد مكانها
+            if eve_ids:
+                for sid in eve_ids:
+                    if left <= 0 or rem[sid] != 0 or used.get(sid, 0) >= subcap:
+                        continue
+                    if any(x == sid and t == 'review' for x, t in day_plan):
+                        continue
+                    day_plan.append((sid, 'review'))
+                    used[sid] = used.get(sid, 0) + 1; left -= 1
+            for s in ordr:
                 while left > 0 and rem[s['id']] > 0 and used.get(s['id'], 0) < subcap:
                     day_plan.append((s['id'], 'study'))
                     rem[s['id']] -= 1; used[s['id']] = used.get(s['id'], 0) + 1; left -= 1
+        if not win:
+            slots_out = [None] * len(day_plan)
+        elif eve_ids:
+            slots_out = place_with_night([x in eve_ids for x, t in day_plan], win, sess)
+        else:
+            slots_out = place_in_windows(len(day_plan), win, sess)
         plan[d] = {'kind': kind, 'sessions': day_plan, 'unused_min': (normal_min % sess) if kind == 'normal' else 0,
-                   'windows': win or [], 'slots': place_in_windows(len(day_plan), win, sess) if win else [None] * len(day_plan)}
+                   'windows': win or [], 'eve': eve_ids, 'slots': slots_out}
         if all(rem[s['id']] == 0 for s in subs):
             break
     return plan, rem, warn
@@ -289,6 +372,8 @@ def spaced_reviews(plan, subs, today, sess=45, subcap=3, last_done=None,
             return 1
         if day_plan['kind'] == 'buffer':
             return 0
+        if day_plan['kind'] == 'eve':
+            return 1
         if day_plan['kind'] == 'light':
             return slots_of(light_min, sess)
         return slots_of(normal_min, sess)
@@ -307,6 +392,8 @@ def spaced_reviews(plan, subs, today, sess=45, subcap=3, last_done=None,
             if windows and windows.get(d):
                 cap = min(cap, window_slots(windows[d], sess))
             if len(plan[d]['sessions']) >= cap:
+                continue
+            if any(x == s['id'] and t == 'review' for x, t in plan[d]['sessions']):
                 continue
             plan[d]['sessions'].append((s['id'], 'review'))
             plan[d]['slots'] = place_in_windows(len(plan[d]['sessions']), (windows or {}).get(d), sess)
