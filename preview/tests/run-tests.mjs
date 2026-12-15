@@ -173,7 +173,22 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const planned = mix.reduce((a, s) => a + s.min, 0);
   ok('القطع الموجودة في الخطة دقايقها مضبوطة', planned > 0, planned);
   /* الدقايق والعدد بنفس القاعدة: نقفل جلسة كاملة ونشوف الاتنين بيتحركوا بنفس المقدار */
+  const AR = '٠١٢٣٤٥٦٧٨٩';
+  const arNum = n => String(n).split('').map(ch => /[0-9]/.test(ch) ? AR[+ch] : ch).join('');
+  const fmtDur = m => {
+    m = Math.max(0, Math.round(m));
+    const h = Math.floor(m / 60), r = m % 60;
+    if (h === 0) return arNum(m) + ' دقيقة';
+    const hs = h === 1 ? 'ساعة' : (h === 2 ? 'ساعتين' : arNum(h) + ' ساعات');
+    if (r === 0) return hs;
+    if (r === 30) return hs + ' ونص';
+    return hs + ' و' + arNum(r) + ' دقيقة';
+  };
+  const shownMins = () => c.ev(`(()=>{const t=(document.querySelector('.herosub')||{innerText:''}).innerText;
+    const m=t.match(/^فاضل النهارده (.+?) من سقف/);return m?m[1]:null})()`);
   const beforeM = await c.ev(`(()=>({t:(document.querySelector('.herosub')||{innerText:''}).innerText,left:window.__sp.leftToday().minutes}))()`);
+  const beforeShown = await shownMins();
+  ok('الدقايق المعروضة في الكارت = leftToday().minutes', beforeShown === fmtDur(beforeM.left), { beforeShown, left: beforeM.left, expect: fmtDur(beforeM.left) });
   await openCell(c);
   await c.click('[data-act="start"]');
   const runDur = await c.ev(`(()=>{const st=window.__sp.state();const s=st.sessions.filter(x=>x.state==='running')[0];return s?Math.round((s.minutes||0)-(s.accMin||0)):0})()`);
@@ -181,8 +196,10 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await sleep(120);
   await c.click('[data-act="done"]');
   const afterM = await c.ev(`(()=>({t:(document.querySelector('.herosub')||{innerText:''}).innerText,left:window.__sp.leftToday().minutes}))()`);
+  const afterShown = await shownMins();
   ok('الدقايق في الكارت = leftToday().minutes وبتنقص بمقدار الجلسة اللي اتقفلت',
-     runDur > 0 && beforeM.left - afterM.left === runDur && beforeM.t !== afterM.t, { beforeM, afterM, runDur });
+     runDur > 0 && beforeM.left - afterM.left === runDur && afterShown === fmtDur(afterM.left) && beforeM.t !== afterM.t,
+     { beforeM, afterM, runDur, beforeShown, afterShown });
   const leftNow = JSON.parse(await c.ev(`JSON.stringify(window.__sp.leftToday())`));
   await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();return true})()`);
   await sleep(300);
@@ -639,6 +656,14 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('امتحان برّه أيام الخطة (٢٢): السطر بيختفي', t22 === null, t22);
   await setExam(plus(-1)); const tpast = await readExam();
   ok('امتحان فات: السطر بيختفي', tpast === null, tpast);
+  const origTotal = await c.ev(`window.__sp.state().subjects[0].total`);
+  await setExam(plus(5));
+  const noSess = await c.ev(`(()=>{const st=window.__sp.state();const s=st.subjects[0];
+    s.total=window.__sp.closedCount(s.id);window.__sp.rebuild(false);
+    const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();
+    const e=document.querySelector('.examline');return {line:e?e.innerText:null,closed:window.__sp.closedCount(s.id)}})()`);
+  ok('مفيش جلسات مفتوحة: السطر بيختفي حتى لو الامتحان جوه أيام الخطة', noSess.line === null, noSess);
+  await c.ev(`(()=>{window.__sp.state().subjects[0].total=${JSON.stringify(origTotal)};window.__sp.rebuild(false);return true})()`);
   await setExam(origExam); await readExam();
   await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="more"]');if(n)n.click();return true})()`);
   ok('وسم النسخة في الصفحة 0.3.3', /0\.3\.3/.test(await c.ev(`document.getElementById('app').innerText`)));
