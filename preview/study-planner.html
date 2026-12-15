@@ -113,6 +113,10 @@ body.hasnow{padding-bottom:152px}
 .subjcard{width:100%;margin:0 0 8px;padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-align:right;font-weight:600;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 8px 24px rgba(0,0,0,.22)}
 .subjcard.open{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.08)}
 .subjcard .sname{font-size:16px;font-weight:700}
+.sdot{display:inline-block;width:9px;height:9px;border-radius:999px;margin-inline-end:7px;vertical-align:middle}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px}
+.sw{width:26px;height:26px;border-radius:999px;border:2px solid transparent;padding:0}
+.sw.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
 .subjcard .smeta{font-size:12px;color:var(--dim);font-weight:500;margin-top:2px}
 .bar{height:6px;border-radius:4px;background:rgba(255,255,255,.09);margin-top:8px;overflow:hidden}
 .bar>i{display:block;height:100%;background:rgba(255,255,255,.75)}
@@ -605,6 +609,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   var KEY = 'sp2.state.v1';
   var TYPES = { study: 'مذاكرة', consolidate: 'تثبيت', review: 'مراجعة' };
   var KINDS = { normal: 'عادي', light: 'خفيف', buffer: 'احتياطي', exam: 'امتحان', eve: 'ليلة امتحان' };
+  /* ألوان المواد: ثابتة وواضحة على الثيم الغامق، والافتراضي بيتوزّع بالترتيب */
+  var PALETTE = ['#3ED9C6', '#7C9CFF', '#F2B84B', '#F07A7A', '#9BE07A', '#C08CF0', '#5FD3F3', '#F0A05A'];
+  function colorOf(sub, i) { return (sub && sub.color) || PALETTE[(i || 0) % PALETTE.length]; }
   /* مقاسات القسمين لما الطالب يجاوب السؤال التالت (بند ٦ + جواب الجروب). */
   var SPLIT = {
     understanding: { a: 0.5, b: 0.5, breakMin: 25, breakText: '٢٠–٣٠ دقيقة', part2: 'تطبيق قصير' },
@@ -709,6 +716,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     s.settings.prayer = Object.assign({ mode: 'auto', city: 'cairo', manual: { fajr: '', sunrise: '', dhuhr: '', asr: '', maghrib: '', isha: '' } }, s.settings.prayer || {});
     if (!ENG.CITIES[s.settings.prayer.city]) s.settings.prayer.city = 'cairo';
     s.subjects = Array.isArray(s.subjects) ? s.subjects : [];
+    s.subjects.forEach(function (x, i) { if (!x.color) x.color = PALETTE[i % PALETTE.length]; });
     s.sessions = Array.isArray(s.sessions) ? s.sessions : [];
     s.blocks = Array.isArray(s.blocks) ? s.blocks : [];
     s.blocks = s.blocks.filter(function (b) { return b && b.day && Number(b.minutes) > 0; });
@@ -1363,6 +1371,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var rows = (draft.subjects || []).map(function (s, i) {
       return '<div class="list">' +
         '<label>اسم المادة</label><input data-draft="name" data-i="' + i + '" value="' + esc(s.name) + '" placeholder="مثال: رياضة ٢">' +
+        '<label>لون المادة</label><div class="swatches">' + PALETTE.map(function (c) {
+          return '<button class="sw' + ((s.color || '') === c ? ' on' : '') + '" data-act="pick-color" data-i="' + i + '" data-c="' + c + '" style="background:' + c + '"></button>';
+        }).join('') + '</div>' +
         '<div class="row"><div><label>معاد الامتحان</label><input data-draft="exam" data-i="' + i + '" type="date" value="' + esc(s.exam) + '"></div>' +
         '<div><label>جلسات محتاجة</label><input data-draft="total" data-i="' + i + '" type="number" min="1" value="' + esc(s.total) + '"></div></div>' +
         '<div class="row"><div><label>ثقتك ١–٥ (اختياري)</label><input data-draft="conf" data-i="' + i + '" type="number" min="1" max="5" value="' + esc(s.conf) + '" placeholder="—"></div>' +
@@ -1658,7 +1669,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var act = (paused || (!x.closed && x.state === 'running')) ? 'resume-cell' : 'cell';
       var dur = x.closed ? fmtDur(x.accMin || x.minutes) : fmtDur(Math.round(remainingMin(x)));
       var when = (x.startMin !== null && x.startMin !== undefined) ? fmtClock(x.startMin) : dur;
-      return '<button class="trow st-' + st.cls + '" data-act="' + act + '" data-id="' + x.id + '">' +
+      var sIdx = state.subjects.findIndex(function (y) { return y.id === x.subjectId; });
+      return '<button class="trow st-' + st.cls + '" style="border-inline-start:3px solid ' + esc(colorOf(sub, sIdx)) + '" data-act="' + act + '" data-id="' + x.id + '">' +
         '<span class="tright">' + when + '</span>' +
         '<span class="tdot"></span>' +
         (nextId === x.id ? '<span class="tnext">الجاية</span>' : '') +
@@ -1796,9 +1808,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       return '<button class="ghost sizepick' + (state.ui.newSize === k ? ' alt' : '') + '" data-act="pick-size" data-size="' + k + '">' + SIZES[k] + '</button>';
     }).join('');
     return '<div class="card hero"><h2>' + title + '</h2>' +
-      '<label>اسم المادة</label><input id="newName" placeholder="مثال: رياضة ٢">' +
-      '<label>معاد الامتحان</label><input id="newExam" type="date" value="' + ENG.addDays(todayISO(), 7) + '">' +
+      '<label>اسم المادة</label><input id="newName" value="' + esc(state.ui.newName || '') + '" placeholder="مثال: رياضة ٢">' +
+      '<label>معاد الامتحان</label><input id="newExam" type="date" value="' + esc(state.ui.newExam || ENG.addDays(todayISO(), 7)) + '">' +
       '<label>حجم المادة (اختياري)</label><div class="row" id="sizeRow">' + sizes + '</div>' +
+      '<label>لون المادة</label><div class="swatches">' + PALETTE.map(function (c) {
+        return '<button class="sw' + ((state.ui.newColor || '') === c ? ' on' : '') + '" data-act="pick-new-color" data-c="' + c + '" style="background:' + c + '"></button>';
+      }).join('') + '</div>' +
       '<div class="small">' + hint + '</div>' +
       '<button data-act="add-subject-inline">ضيف المادة</button>' +
       '<button class="ghost" data-act="close-add">قفل الإضافة</button></div>';
@@ -1823,7 +1838,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var done = closedCount(x.id), total = x.total || 0, cov = total ? Math.round(100 * done / total) : 0;
       var isOpen = state.ui.openSubject === x.id;
       html += '<button class="subjcard' + (isOpen ? ' open' : '') + '" data-act="open-subject" data-id="' + x.id + '">' +
-        '<div class="sname">' + esc(x.name) + '</div>' +
+        '<div class="sname"><span class="sdot" style="background:' + esc(colorOf(x, state.subjects.indexOf(x))) + '"></span>' + esc(x.name) + '</div>' +
         '<div class="smeta">امتحان ' + fmtDateShort(x.exam) + ' · ' + daysLeftText(x.exam) + '</div>' +
         '<div class="smeta">' + ar(done) + ' من ' + ar(total) + ' جلسة (' + ar(cov) + '%)</div>' +
         '<div class="bar"><i style="width:' + cov + '%"></i></div></button>';
@@ -2033,6 +2048,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       draft.subjects.push({ name: '', exam: ENG.addDays(todayISO(), 7), total: 8, conf: '' });
       render(); return;
     }
+    if (act === 'pick-color') { readDraft(); draft.subjects[Number(el.getAttribute('data-i'))].color = el.getAttribute('data-c'); render(); return; }
+    if (act === 'pick-new-color') {
+      /* اختيار اللون بيعيد الرسم، فنحفظ اللي المستخدم كتبه قبلها */
+      var nmEl = document.getElementById('newName'), exEl = document.getElementById('newExam');
+      if (nmEl) state.ui.newName = nmEl.value;
+      if (exEl) state.ui.newExam = exEl.value;
+      state.ui.newColor = el.getAttribute('data-c'); render(); return;
+    }
     if (act === 'del-subject') { readDraft(); draft.subjects.splice(Number(el.getAttribute('data-i')), 1); render(); return; }
     if (act === 'save-setup') {
       readDraft();
@@ -2042,10 +2065,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var cm = Number(document.getElementById('capM').value) || 0;
       state.settings.capMin = Math.max(15, ch * 60 + cm) || 180;
       state.settings.sess = Number(document.getElementById('sess').value) || 45;
-      var made = subs.map(function (s) {
+      var made = subs.map(function (s, i) {
         return {
           id: 'sub-' + Math.random().toString(36).slice(2, 8),
           name: s.name.trim(), exam: s.exam, total: Math.max(1, Number(s.total)),
+          color: s.color || PALETTE[i % PALETTE.length],
           conf: s.conf === '' ? null : Number(s.conf), weaknesses: [], postpone: { count: 0, last: null }
         };
       });
@@ -2191,9 +2215,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       state.subjects.push({
         id: 'sub-' + Math.random().toString(36).slice(2, 8), name: name, exam: exam,
         size: size, totalAuto: true, total: computedTotal(exam, size),
+        color: state.ui.newColor || PALETTE[state.subjects.length % PALETTE.length],
         conf: null, weaknesses: [], postpone: { count: 0, last: null }
       });
-      state.ui.newSize = null;
+      state.ui.newSize = null; state.ui.newColor = null; state.ui.newName = null; state.ui.newExam = null;
       rebuild(false); save(); render(); return;
     }
     if (act === 'add-weak') {

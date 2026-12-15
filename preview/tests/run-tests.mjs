@@ -218,6 +218,24 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('الرقم والسطور من نفس التعريف: سطور مخططة = العدّاد', dom2.plannedRows === leftNow.sessions, { dom2, leftNow });
   ok('القطع المتبقي متسمّى في السطر وتحت الرقم', dom2.carryRows >= 1 && /باقي جلسة/.test(dom2.sub), dom2);
   ok('علامة «الجاية» كلمة على سطر الجلسة اللي nextSession بيقولها', dom2.pill === 'الجاية' && dom2.pillId === dom2.nextId, dom2);
+  const rowBar = await c.ev(`(()=>{const hex=c=>{const m=c.match(/\\d+/g);return m?'#'+m.slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('').toUpperCase():null};
+    const row=[...document.querySelectorAll('.trow')].filter(r=>r.className.indexOf('st-done')<0)[0];
+    return {bar:row?hex(getComputedStyle(row).borderInlineStartColor):null,color:window.__sp.state().subjects[0].color}})()`);
+  ok('لون المادة محفوظ على المادة وظاهر على سطر الجلسة', /^#[0-9A-F]{6}$/.test(rowBar.color || '') && rowBar.bar === rowBar.color, rowBar);
+  await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="subjects"]');if(n)n.click();return true})()`);
+  await sleep(150);
+  const dotCol = await c.ev(`(()=>{const hex=c=>{const m=c.match(/\\d+/g);return m?'#'+m.slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('').toUpperCase():null};
+    const d=document.querySelector('.subjcard .sdot');return d?hex(getComputedStyle(d).backgroundColor):null})()`);
+  ok('لون المادة ظاهر كنقطة على كارت المادة', dotCol === rowBar.color, { dotCol, color: rowBar.color });
+  await c.click('[data-act="fab-add"]');
+  await c.click('[data-act="toggle-add"][data-mode="subject"]');
+  await c.ev(`(()=>{document.getElementById('newName').value='كيميا';document.getElementById('newExam').value='${plus(9)}';return true})()`);
+  await c.click('.sw[data-c="#7C9CFF"]');
+  await c.click('[data-act="add-subject-inline"]');
+  const picked = await c.ev(`(()=>{const s=window.__sp.state().subjects.filter(x=>x.name==='كيميا')[0];return s?s.color:null})()`);
+  ok('اللون اللي تختاره وقت الإضافة بيتحفظ على المادة', picked === '#7C9CFF', picked);
+  await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();return true})()`);
+  await sleep(150);
   ok('سطر «امتحانات قريبة» بصياغة daysLeftText', !!dom2.exam && /امتحانات قريبة/.test(dom2.exam) && /فاضل/.test(dom2.exam), dom2);
   await c.kill();
 
