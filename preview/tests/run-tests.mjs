@@ -172,6 +172,21 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('عدد الجلسات = جلسات النهارده المخططة بس (الباقي مش جلسة)', left2.sessions === todayPlanned, { left2, todayPlanned });
   const planned = mix.reduce((a, s) => a + s.min, 0);
   ok('القطع الموجودة في الخطة دقايقها مضبوطة', planned > 0, planned);
+  await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();return true})()`);
+  await sleep(300);
+  const dom2 = await c.ev(`(()=>{const rows=[...document.querySelectorAll('.trow')];
+    const openRows=rows.filter(r=>r.className.indexOf('st-done')<0);
+    const plannedRows=openRows.filter(r=>!/باقي جلسة/.test(r.innerText)).length;
+    const carryRows=openRows.filter(r=>/باقي جلسة/.test(r.innerText)).length;
+    const sub=(document.querySelector('.herosub')||{innerText:''}).innerText;
+    const p=document.querySelector('.tnext'); const pr=p?p.closest('.trow'):null;
+    const ex=document.querySelector('.examline');
+    return {plannedRows,carryRows,sub,pill:p?p.innerText.trim():null,pillId:pr?pr.getAttribute('data-id'):null,
+            nextId:window.__sp.next()?window.__sp.next().id:null,exam:ex?ex.innerText:null}})()`);
+  ok('الرقم والسطور من نفس التعريف: سطور مخططة = العدّاد', dom2.plannedRows === left2.sessions, { dom2, left2 });
+  ok('القطع المتبقي متسمّى في السطر وتحت الرقم', dom2.carryRows >= 1 && /باقي جلسة/.test(dom2.sub), dom2);
+  ok('علامة «الجاية» كلمة على سطر الجلسة اللي nextSession بيقولها', dom2.pill === 'الجاية' && dom2.pillId === dom2.nextId, dom2);
+  ok('سطر «امتحانات قريبة» بصياغة daysLeftText', !!dom2.exam && /امتحانات قريبة/.test(dom2.exam) && /فاضل/.test(dom2.exam), dom2);
   c.kill(); await sleep(500);
 
   /* ===== ٣) بداية ١٥ دقيقة بعد التأجيل التالت + العدّاد ===== */
@@ -595,7 +610,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="close-add"]');
   ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
   await c.click('[data-act="nav"][data-screen="more"]');
-  ok('وسم النسخة في الصفحة 0.3.2', /0\.3\.2/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('وسم النسخة في الصفحة 0.3.3', /0\.3\.3/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

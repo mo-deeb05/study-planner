@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مساعد المذاكرة 0.3.2</title>
+<title>مساعد المذاكرة 0.3.3</title>
 <style>
 :root{--bg:#080C0E;--card:rgba(255,255,255,.055);--raised:rgba(255,255,255,.085);--ink:#F2F4F7;--dim:#93A1A8;--silver:#C8CDD4;--line:rgba(255,255,255,.10);--accent:#3ED9C6;--accentink:#06201E;--blur:blur(16px);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -58,6 +58,7 @@ button:active{opacity:.85}
 /* ---------- كارت البطل وجلسات النهاردة ---------- */
 .heroline{font-size:21px;font-weight:700;line-height:1.35}
 .herosub{font-size:13px;color:var(--dim);margin-top:4px}
+.examline{font-size:12px;color:var(--accent);font-weight:700;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero-next{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
 .hero-next .hn-name{flex:1;min-width:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero-next .hn-meta{display:block;font-size:12px;color:var(--dim);font-weight:500}
@@ -67,6 +68,7 @@ button:active{opacity:.85}
 .trow:last-child{margin-bottom:0}
 .trow.st-done{opacity:.62}
 .tdot{width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.35);flex:none}
+.tnext{flex:none;font-size:10px;font-weight:700;background:var(--accent);color:var(--accentink);border-radius:999px;padding:2px 7px;line-height:1.4}
 .trow.st-run .tdot,.trow.st-pause .tdot{background:var(--accent);box-shadow:0 0 0 4px rgba(62,217,198,.16)}
 .tname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tname .tmeta{display:inline;margin-inline-start:6px;font-size:11px;color:var(--dim);font-weight:500}
@@ -801,6 +803,11 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   function sessionsLeftToday() {
     var today = todayISO();
     return state.sessions.filter(function (ss) { return !ss.closed && !isCarry(ss) && ss.day === today; }).length;
+  }
+  /* القطع اللي فاضلة من جلسة اتقسمت: مش جلسة كاملة، وبتتسمى باسمها عشان الرقم ما يبقاش مخالف للسطر */
+  function carryLeftToday() {
+    var today = todayISO();
+    return state.sessions.filter(function (ss) { return !ss.closed && isCarry(ss) && ss.day === today; }).length;
   }
 
   /* ---------- توليد الخطة ---------- */
@@ -1605,13 +1612,30 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (n === 2) return 'جلستين';
     return ar(n) + ' جلسات';
   }
+  /* المواد اللي امتحانها جوه أيام الخطة ولسه فيها جلسات مفتوحة، الأقرب الأول */
+  function examsSoon() {
+    var t = todayISO(), H = settingsOpts().days, out = [];
+    state.subjects.forEach(function (s) {
+      var d = ENG.diffDays(t, s.exam);
+      if (d < 0 || d > H) return;
+      if (Math.max(s.total - closedCount(s.id), 0) <= 0) return;
+      out.push({ name: s.name, exam: s.exam, d: d });
+    });
+    out.sort(function (a, b) { return a.d - b.d; });
+    return out;
+  }
   function heroHTML() {
     var left = sessionsLeftToday(), mins = minutesLeftToday();
     var ns = nextSession(), nsub = ns ? subject(ns.subjectId) : null;
+    var ex = examsSoon();
     var html = '<div class="card hero">' +
       '<div class="heroline">باقي النهاردة ' + sessionsWord(left) + '</div>' +
       '<div class="herosub">فاضل النهارده ' + fmtDur(mins) + ' من سقف ' + fmtDur(state.settings.capMin) +
-      ' · ' + ar(left) + ' جلسة لسه مفتوحة النهاردة</div>';
+      (carryLeftToday() ? ' · و' + ar(carryLeftToday()) + ' باقي جلسة لسه مفتوحة' : '') + '</div>';
+    if (ex.length) {
+      var shown = ex.slice(0, 2).map(function (x) { return esc(x.name) + ' ' + daysLeftText(x.exam); }).join(' · ');
+      html += '<div class="examline">امتحانات قريبة: ' + shown + (ex.length > 2 ? ' و' + ar(ex.length - 2) + ' كمان' : '') + '</div>';
+    }
     if (ns && nsub) {
       var st = statusOf(ns);
       var when = ns.day === todayISO() ? 'النهاردة' : (ns.day < todayISO() ? 'متأخرة من ' + fmtDateShort(ns.day) : fmtDate(ns.day));
@@ -1624,6 +1648,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   /* جلسات النهاردة كسطور: المدة على اليمين ونقطة حالة + كلمة الحالة */
   function todayRowsHTML() {
     var t = todayISO();
+    var nsRow = nextSession(), nextId = nsRow ? nsRow.id : null;
     var list = state.sessions.filter(function (x) { return x.day === t; });
     list.sort(function (a, b) { return (a.closed ? 1 : 0) - (b.closed ? 1 : 0); });
     if (!list.length) return '<div class="card"><div class="chead">جلسات النهاردة</div><div class="muted">مفيش جلسات النهاردة.</div></div>';
@@ -1636,6 +1661,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       return '<button class="trow st-' + st.cls + '" data-act="' + act + '" data-id="' + x.id + '">' +
         '<span class="tright">' + when + '</span>' +
         '<span class="tdot"></span>' +
+        (nextId === x.id ? '<span class="tnext">الجاية</span>' : '') +
         '<span class="tname">' + esc(sub.name) + '<span class="tmeta">' + esc(x.carry ? 'باقي جلسة' : (TYPES[x.type] || x.type)) + ' · ' + dur + '</span></span>' +
         '<span class="tst">' + st.icon + ' ' + st.text + '</span></button>';
     }).join('');
@@ -1873,7 +1899,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.2 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.3 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -2181,7 +2207,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.3.2', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.3.3', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
