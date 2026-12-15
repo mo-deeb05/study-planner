@@ -687,6 +687,13 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.ev(`(()=>{window.__sp.state().subjects[0].total=${JSON.stringify(origTotal)};window.__sp.rebuild(false);return true})()`);
   await setExam(origExam); await readExam();
   await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="more"]');if(n)n.click();return true})()`);
+  /* ملف النصوص المرشحة: الحقول متسقة والأرقام محسوبة مش مكتوبة بإيد */
+  const qc = await c.ev(`fetch('/docs/quotes-candidates.json').then(r=>r.json())`);
+  const ids = qc.map(x=>x.id);
+  ok('كل نص ليه id فريد وحالة candidate', ids.length === new Set(ids).size && qc.every(x=>x.status==='candidate'), ids);
+  ok('chars = طول النص نفسه وbucket مطابق للحد', qc.every(x=>x.chars === [...x.text].length && x.bucket === (x.chars<=90?'short':'long')), qc.map(x=>[x.id,x.chars,x.bucket]));
+  ok('كل حديث ليه راوي ودرجة وترقيم، وكل آية اكتمالها واضح', qc.every(x=> x.kind==='hadith' ? (!!x.narrator && !!x.grade && !!x.numbering) : (x.grade===null && /آية كاملة/.test(x.completeness))), qc.map(x=>[x.id,x.kind,!!x.narrator]));
+  ok('التدوير القصير للقصير بس، و٩٤:٦ مش فيه', qc.every(x=> x.short_rotation ? (x.bucket==='short') : true) && qc.find(x=>x.id==='q-094-006').short_rotation === false, qc.filter(x=>x.short_rotation).map(x=>x.id));
   ok('وسم النسخة في الصفحة 0.3.3', /0\.3\.3/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   await c.kill();
