@@ -27,6 +27,7 @@ public final class Reminders {
     static final String KEY_JSON = "schedule_json";
     static final String KEY_HASH = "schedule_hash";
     static final String KEY_IDS = "alarm_ids";
+    static final String KEY_EXACT = "schedule_exact";
 
     static final String CHANNEL = "sp_sessions";
     static final String ACTION_FIRE = "com.mo.studyplanner.FIRE_REMINDER";
@@ -63,33 +64,75 @@ public final class Reminders {
                 String id = o.optString("id", "");
                 long at = o.optLong("at", 0L);
                 if (id.isEmpty() || at <= 0) continue;
-                String title = o.optString("title", "");
-                String text = o.optString("text", "");
-
-                Intent fire = new Intent(ctx, ReminderReceiver.class);
-                fire.setAction(ACTION_FIRE);
-                fire.putExtra("id", id);
-                fire.putExtra("title", title);
-                fire.putExtra("text", text);
-
-                int req = requestCode(id);
-                PendingIntent pi = PendingIntent.getBroadcast(ctx, req, fire,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-                if (canExact(am)) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                } else {
-                    /* بدون صلاحية المنبه الدقيق: تذكير غير دقيق، والمستخدم عارف من الإعدادات */
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-                }
-                ids.add(String.valueOf(req));
+                setOne(ctx, am, id, at, o.optString("title", ""), o.optString("text", ""));
+                ids.add(String.valueOf(requestCode(id)));
             }
         } catch (Exception ignored) {
             /* جدول مش مقروء: منمسحش المحفوظ، عشان الجدول القديم يفضل شغال */
             return;
         }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_IDS, join(ids)).apply();
+                .putString(KEY_IDS, join(ids))
+                .putString(KEY_EXACT, String.valueOf(canExact(am))).apply();
+    }
+
+    private static void setOne(Context ctx, AlarmManager am, String id, long at,
+                               String title, String text) {
+        Intent fire = new Intent(ctx, ReminderReceiver.class);
+        fire.setAction(ACTION_FIRE);
+        fire.putExtra("id", id);
+        fire.putExtra("title", title);
+        fire.putExtra("text", text);
+
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, requestCode(id), fire,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        if (canExact(am)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        } else {
+            /* بدون صلاحية المنبه الدقيق: تذكير غير دقيق، والمستخدم عارف من الإعدادات */
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        }
+    }
+
+    /* المقارنة عند الفتح أو الرجوع للتطبيق: المصدر هو الجدول المحفوظ عند الجافا، مش الصفحة.
+       بيمسح اللي فات، وبيسجّل المنبهات الناقصة بس، ولو صلاحية المنبه الدقيق اتمنحت بعد آخر
+       جدولة بيعيد الكل عشان المواعيد تبقى دقيقة. لو مفيش جدول محفوظ، مفيش أي حاجة بتحصل. */
+    static void verifyAndRepair(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String json = p.getString(KEY_JSON, "");
+        if (json.isEmpty()) return;
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+
+        boolean exact = canExact(am);
+        if (exact && !"true".equals(p.getString(KEY_EXACT, ""))) {
+            rescheduleFromStore(ctx);
+            return;
+        }
+
+        List<String> ids = new ArrayList<String>();
+        try {
+            JSONArray arr = new JSONArray(prunePast(json));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "");
+                long at = o.optLong("at", 0L);
+                if (id.isEmpty() || at <= 0) continue;
+                Intent fire = new Intent(ctx, ReminderReceiver.class);
+                fire.setAction(ACTION_FIRE);
+                PendingIntent existing = PendingIntent.getBroadcast(ctx, requestCode(id), fire,
+                        PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                if (existing == null) {
+                    setOne(ctx, am, id, at, o.optString("title", ""), o.optString("text", ""));
+                }
+                ids.add(String.valueOf(requestCode(id)));
+            }
+        } catch (Exception e) {
+            return;
+        }
+        p.edit().putString(KEY_IDS, join(ids)).apply();
     }
 
     static void cancelAll(Context ctx) {

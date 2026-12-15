@@ -94,6 +94,9 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         web.loadDataWithBaseURL(BASE_URL, pageHtml(), "text/html", "utf-8", null);
+
+        /* مقارنة وتصليح منبهات التذكير من الجدول المحفوظ عند الجافا، مش من الصفحة */
+        Reminders.verifyAndRepair(getApplicationContext());
     }
 
     private String pageHtml() {
@@ -352,6 +355,13 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        /* الصلاحية ممكن تكون اتمنحت والتطبيق مقفول، أو النظام مسح منبهات: نصلّح الفرق هنا */
+        Reminders.verifyAndRepair(getApplicationContext());
     }
 
     @Override

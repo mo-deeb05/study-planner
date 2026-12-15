@@ -1046,6 +1046,8 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c = await open('/tmp/sp-test-rem');
   await c.go();
   const REMDAY = plus(1), REMPAST = plus(-1);
+  const bootState = JSON.parse(await c.ev(`JSON.stringify(window.__sp.syncState())`));
+  ok('فتح التطبيق مش بيبعت جدول', bootState.hash === null && bootState.booting === false, bootState);
   const rem = JSON.parse(await c.ev(`(()=>{
     const st = window.__sp.state();
     const day = '${REMDAY}', past = '${REMPAST}';
@@ -1083,6 +1085,31 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش نص من برّه المعتمدين', used.every(u => texts.indexOf(u) !== -1), used.filter(u => texts.indexOf(u) === -1).slice(0, 3));
   ok('النص بيدور بين أكتر من نص', new Set(used).size > 1, new Set(used).size);
   ok('نفس المدخل مرتين بيدي نفس الجدول بالحرف', JSON.stringify(rem.s10) === JSON.stringify(rem.s10b), { a: rem.s10, b: rem.s10b });
+  const syncCalls = JSON.parse(await c.ev(`(()=>{
+    const calls = [];
+    window.AndroidReminders = {
+      sync: function (p) { calls.push(p); return true; },
+      status: function () { return '{"granted":true,"exact":true}'; },
+      requestPermission: function () {}
+    };
+    const st = window.__sp.state();
+    st.sessions = [{ id: 'b1', subjectId: 'sub1', day: '${REMDAY}', startMin: 600, minutes: 45, closed: false }];
+    st.settings.remindLead = 10;
+    window.__sp.save();
+    const after1 = calls.length;
+    window.__sp.save();
+    const after2 = calls.length;
+    st.settings.remindLead = 30;
+    window.__sp.save();
+    const after3 = calls.length;
+    return JSON.stringify({ after1: after1, after2: after2, after3: after3,
+      same: after3 > 1 ? calls[0] === calls[1] : null,
+      booting: window.__sp.syncState().booting, hash: !!window.__sp.syncState().hash });
+  })()`));
+  ok('تعديل صريح بيبعت الجدول مرة واحدة', syncCalls.after1 === 1, syncCalls);
+  ok('حفظ تاني من غير تغيير مش بيبعت تاني', syncCalls.after2 === 1, syncCalls);
+  ok('تغيير مدة التذكير بيبعت جدول جديد', syncCalls.after3 === 2 && syncCalls.same === false, syncCalls);
+  ok('الفتح بيسيب البصمة زي ما هي', syncCalls.booting === false && syncCalls.hash === true, syncCalls);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   await c.kill();
 

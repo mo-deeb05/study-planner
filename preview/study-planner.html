@@ -800,9 +800,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     return h;
   }
 
-  /* بيتبعت للجافا لما محتوى الجدول يتغيّر بس. فتح التطبيق أو استعادة الصفحة ما بيبعتوش حاجة. */
+  /* الفتح والاستعادة مش بيبعتوا جدول أبداً: الجافا هي اللي بتراجع منبهاتها من جدولها المحفوظ
+     (Reminders.verifyAndRepair)، والصفحة بتبعت بس لما فيه تعديل صريح من المستخدم. */
+  var SP_BOOTING = true;
+
+  /* بيتبعت للجافا لما محتوى الجدول يتغيّر بتعديل صريح. مفيش بعت أثناء الفتح أو الاستعادة. */
   function syncReminders() {
     try {
+      if (SP_BOOTING) return;
       if (!window.AndroidReminders || typeof window.AndroidReminders.sync !== 'function') return;
       var payload = JSON.stringify(buildReminderSchedule());
       var last = localStorage.getItem(REMIND_HASH_KEY) || '';
@@ -2453,12 +2458,16 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       if (ss && ss.state === 'running') startTicking();
     }
     save(); render();
+    SP_BOOTING = false;
     window.__sp = {
       state: function () { return state; }, save: save, rebuild: rebuild, checkpoint: checkpoint,
       start: startSession, done: finishDone, partial: finishPartial, stopped: finishStopped,
       notNow: notThisOne, split: applySplit, next: nextSession,
       leftToday: function () { return { minutes: minutesLeftToday(), sessions: sessionsLeftToday() }; },
       reminders: buildReminderSchedule, remindLead: remindLead,
+      syncState: function () {
+        return { booting: SP_BOOTING, hash: localStorage.getItem(REMIND_HASH_KEY) };
+      },
       quotes: function () { return QUOTES; },
       closedCount: closedCount, freeSlotsOn: freeSlotsOn, blocksOn: blocksOn, eveOf: eveOf
     };
