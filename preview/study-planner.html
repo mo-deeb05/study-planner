@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مساعد المذاكرة 0.3.0</title>
+<title>مساعد المذاكرة 0.3.1</title>
 <style>
 :root{--bg:#080C0E;--card:rgba(255,255,255,.055);--raised:rgba(255,255,255,.085);--ink:#F2F4F7;--dim:#93A1A8;--silver:#C8CDD4;--line:rgba(255,255,255,.10);--accent:#3ED9C6;--accentink:#06201E;--blur:blur(16px);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -254,6 +254,8 @@ var ENG = (function () {
     else shape = { kind: 'normal', capMin: o.capMin, slots: slotsOf(o.capMin, o.sess) };
     /* اليوم متقسّم نوافذ بين الصلوات: السعة = اللي النوافذ شايلاه بس */
     if (win) shape.slots = Math.min(shape.slots, windowSlots(win, o.sess));
+    /* سعة نوع اليوم قبل استثناء الليلة — الواجهة بتعلن الفرق لما الليلة ترفعها */
+    shape.base = shape.slots;
     /* ليلة الامتحان: لو اليوم نفسه سعته صفر، الليلة لوحدها بتاخد جلسة */
     if (eve.length && win && shape.slots === 0) shape.slots = Math.min(1, nightSlots(win, o.sess));
     /* ليلة الامتحان: جلسات متعددة بسقف المادة، مش فتح اليوم كله */
@@ -306,7 +308,7 @@ var ENG = (function () {
       var placed = !shape.windows ? list.map(function () { return { start: null, min: o.sess }; })
         : placeWithLens(list.length, shape.windows, o.sess, undefined, eve.length ? nightFlags : null);
       days.push({ date: date, kind: shape.kind, capMin: shape.capMin, sessions: list, free: left,
-        windows: shape.windows || null, eve: eve,
+        windows: shape.windows || null, eve: eve, capSlots: shape.slots, baseSlots: shape.base,
         slots: placed.map(function (x) { return x.start; }),
         lens: placed.map(function (x) { return x.min; }) });
       var allDone = true;
@@ -954,7 +956,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     state.sessions = next;
     state.plan = {
       generatedAt: now(),
-      days: plan.days.map(function (d) { return { date: d.date, kind: d.kind, capMin: d.capMin, free: d.free, eve: d.eve || [] }; }),
+      days: plan.days.map(function (d) { return { date: d.date, kind: d.kind, capMin: d.capMin, free: d.free, eve: d.eve || [], capSlots: d.capSlots, baseSlots: d.baseSlots }; }),
       rem: plan.rem, warn: plan.warn, reviews: reviews
     };
     return diffPlans(before, describePlan(state.sessions));
@@ -1725,7 +1727,12 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var busyChips = blocksOn(d).map(function (b) {
         return '<span class="chip">محجوز · ' + esc(b.label || 'مشغول') + ' · ' + fmtDur(b.minutes) + '</span>';
       }).join('');
-      var chips = examChips + eveChips + busyChips + list.map(function (s) {
+      /* سعة الليلة بترتفع فوق سعة نوع اليوم: بنعلن الفرق بدل ما الرقم يبان من غير تفسير */
+      var riseChip = (meta.eve && meta.eve.length && meta.capSlots > (meta.baseSlots || 0))
+        ? '<span class="chip eve">سعة الليلة ' + ar(meta.capSlots) + ' جلسات' +
+          ((meta.baseSlots || 0) > 0 ? ' بدل ' + ar(meta.baseSlots) : ' ويومها كان مقفول') + '</span>'
+        : '';
+      var chips = examChips + eveChips + riseChip + busyChips + list.map(function (s) {
         var sub = subject(s.subjectId);
         var cls = s.type === 'review' ? 'review' : (s.type === 'consolidate' ? 'consolidate' : (s.accMin > 0 ? 'open' : ''));
         var label = esc(sub ? sub.name : '—') + ' · ' + (s.carry ? 'باقي جلسة' : (TYPES[s.type] || s.type));
@@ -1734,7 +1741,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
         if (s.shortfall) label += ' · ناقص';
         return '<span class="chip ' + cls + '">' + label + '</span>';
       }).join('');
-      html += '<div class="day"><div class="dayname">' + fmtDate(d) + '<div class="tag">' + (KINDS[meta.kind] || 'عادي') + '</div></div>' +
+      /* يوم فيه امتحان مايتسمّاش «عادي» أبدًا، حتى لو الخطة وقفت قبل ما توصل له */
+      var tagKind = exs.length ? 'exam' : meta.kind;
+      html += '<div class="day"><div class="dayname">' + fmtDate(d) + '<div class="tag">' + (KINDS[tagKind] || 'عادي') + '</div></div>' +
         '<div class="chips">' + (chips || '<span class="muted">مفيش جلسات</span>') + '</div></div>';
     });
     html += '</div>';
@@ -1864,7 +1873,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.0 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.1 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -2172,7 +2181,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.3.0', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.3.1', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });

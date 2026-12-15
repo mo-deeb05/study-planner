@@ -595,7 +595,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="close-add"]');
   ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
   await c.click('[data-act="nav"][data-screen="more"]');
-  ok('وسم النسخة في الصفحة 0.3.0', /0\.3\.0/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('وسم النسخة في الصفحة 0.3.1', /0\.3\.1/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 
@@ -835,6 +835,35 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const ntCons = eveNow.sessions.filter(s => s.type === 'consolidate')[0];
   ok('التثبيت واقع في الليلة', !!ntCons && ntCons.start >= eveNight[0] && ntCons.start + ntCons.min <= eveNight[1], { ntCons, eveNight });
   ok('مفيش جلسة برّه نافذة', eveNow.sessions.every(s => s.start !== null && eveWin.some(w => s.start >= w[0] && s.start + s.min <= w[1])), eveNow.sessions);
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٤ج) إعلان سعة الليلة لما ترتفع فوق سعة نوع اليوم ===== */
+  section('إعلان سعة الليلة');
+  c = await open('/tmp/sp-test-x3');
+  await c.go();
+  const rise = JSON.parse(await c.ev(`(()=>{
+    const W = [[300,420],[420,540],[540,660],[660,780],[1020,1140]];
+    const mk = (day, exam) => ENG.buildPlan([{id:1,name:'م',exam:exam,total:9,done:0,conf:3,weak:0}], day,
+      {days:1, capMin:180, lightMin:45, sess:45, subcap:3, windows:function(){return W}}).days[0];
+    const fri = mk('2026-12-18','2026-12-19');
+    const mon = mk('2026-12-21','2026-12-22');
+    return JSON.stringify({friKind:fri.kind, friCap:fri.capSlots, friBase:fri.baseSlots,
+                           monKind:mon.kind, monCap:mon.capSlots, monBase:mon.baseSlots});
+  })()`));
+  ok('ليلة على يوم احتياطي: السعة بترتفع فوق سعة النوع',
+    rise.friKind === 'eve' && rise.friBase === 1 && rise.friCap > rise.friBase, rise);
+  ok('ليلة على يوم عادي: مفيش ارتفاع لو السعة أصلاً أعلى', rise.monCap === rise.monBase, rise);
+  const ntSatOff3 = (6 - new Date().getDay() + 7) % 7;
+  const ntSat3 = ntSatOff3 === 0 ? 7 : ntSatOff3;
+  await setupSubjects(c, [{ name: 'امتحان السبت', exam: plus(ntSat3), total: 8 }], 180, 45);
+  await c.click('[data-act="menu"]');
+  await c.click('[data-act="nav"][data-screen="plan"]');
+  const planTxt3 = await c.ev(`document.getElementById('app').innerText`);
+  ok('الخطة بتعلن سعة الليلة لما ترتفع', /سعة الليلة/.test(planTxt3), planTxt3.slice(0, 300));
+  ok('الإعلان بيقول السعة القديمة والجديدة', /سعة الليلة/.test(planTxt3) && /بدل/.test(planTxt3), planTxt3.slice(0, 400));
+  const examTags = JSON.parse(await c.ev(`JSON.stringify([...document.querySelectorAll('.day')].filter(x=>x.querySelector('.chip.exam')).map(x=>x.querySelector('.tag').innerText.trim()))`));
+  ok('يوم الامتحان مش متعلّم عادي', examTags.length > 0 && examTags.every(t => t === 'امتحان'), examTags);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

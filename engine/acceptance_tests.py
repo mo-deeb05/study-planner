@@ -222,5 +222,51 @@ check('١٢: في فاصل بين جلسات الليلة اللي في نفس �
 check('١٢: نوم محفوظ — مفيش جلسة بعد نهاية الليلة',
       all(s is None or s + m <= wins_e[-1][1] for s, m in eve_slots), eve_slots)
 
+# ---------- ١٣) نقص مُعلن: السقف مليان فبيعلن النقص بدل ما يكسر السقف ----------
+subs_sf = [dict(id=1, name='أ', exam=T + timedelta(days=3), total=14, done=0),
+           dict(id=2, name='ب', exam=T + timedelta(days=3), total=14, done=0)]
+plan_sf, rem_sf, warn_sf = show("١٣) نقص مُعلن", subs_sf, normal_min=180, subcap=3)
+check('١٣: مفيش يوم بيتعدى سعته والسقف مليان',
+      all(len(p['sessions']) <= cap_of(p) for p in plan_sf.values()),
+      {d.strftime('%d/%m'): len(p['sessions']) for d, p in plan_sf.items()})
+check('١٣: مفيش جلسة لمادة بعد امتحانها',
+      all(not (d >= subs_sf[[x['id'] for x in subs_sf].index(sid)]['exam'])
+          for d, p in plan_sf.items() for sid, t in p['sessions']))
+dist_sf = {1: 0, 2: 0}
+for p in plan_sf.values():
+    for sid, t in p['sessions']:
+        dist_sf[sid] += 1
+check('١٣: موزّع + ناقص = مطلوب لكل مادة',
+      all(dist_sf[x['id']] + rem_sf[x['id']] == x['total'] - x['done'] for x in subs_sf),
+      (dist_sf, rem_sf))
+check('١٣: النقص مُعلن مش مخفي', sum(rem_sf.values()) > 0 and bool(warn_sf), (rem_sf, warn_sf))
+check('١٣: التحذير بيقول العجز بالعدد',
+      warn_sf and warn_sf[0]['deficit'] == warn_sf[0]['required'] - warn_sf[0]['capacity'], warn_sf)
+check('١٣: العجز في التحذير = مجموع الناقص', warn_sf and warn_sf[0]['deficit'] == sum(rem_sf.values()),
+      (warn_sf, rem_sf))
+
+# ---------- ١٤) التثبيت: واحد بس، ومكانه بالظبط اليوم اللي قبل الامتحان ----------
+subs_p2 = [dict(id=1, name='أ', exam=T + timedelta(days=4), total=20, done=0, conf=3, weak=0),
+           dict(id=2, name='ب', exam=T + timedelta(days=8), total=30, done=0, conf=3, weak=0)]
+plan_p2, rem_p2, _ = show("١٤) التثبيت", subs_p2, normal_min=180, subcap=3)
+exam_of = {x['id']: x['exam'] for x in subs_p2}
+cons = [(d, sid) for d, p in plan_p2.items() for sid, t in p['sessions'] if t == 'consolidate']
+check('١٤: فيه تثبيت في الخطة (مش اختبار فاضي)', len(cons) >= 1, cons)
+check('١٤: كل تثبيت في اليوم اللي قبل امتحان مادته بالظبط',
+      all(d == exam_of[sid] - timedelta(days=1) for d, sid in cons), cons)
+check('١٤: تثبيت واحد بالكتير لكل مادة',
+      all(sum(1 for d, sid2 in cons if sid2 == sid) <= 1 for sid in exam_of), cons)
+check('١٤: كل مادة ليها تثبيت واحد', sorted(sid for d, sid in cons) == [1, 2], cons)
+check('١٤: التثبيت أول حاجة في يومه',
+      all(p['sessions'][0][1] == 'consolidate'
+          for d, p in plan_p2.items() if any(t == 'consolidate' for sid, t in p['sessions'])),
+      {d.strftime('%d/%m'): p['sessions'] for d, p in plan_p2.items() if p['sessions']})
+check('١٤: مفيش تثبيت في يوم مش قبل امتحان',
+      all(any(exam_of[sid] - d == timedelta(days=1) for sid in exam_of)
+          for d, p in plan_p2.items() if any(t == 'consolidate' for sid, t in p['sessions'])))
+check('١٤: تثبيت المادة جوّه سقفها اليومي',
+      all(sum(1 for sid, t in p['sessions'] if sid == x['id']) <= 3 for x in subs_p2 for p in plan_p2.values()),
+      {d.strftime('%d/%m'): p['sessions'] for d, p in plan_p2.items()})
+
 print("\n" + ("كل الاختبارات نجحت" if not FAILS else str(FAILS) + " اختبار فشل"))
 raise SystemExit(1 if FAILS else 0)
