@@ -2458,6 +2458,8 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       start: startSession, done: finishDone, partial: finishPartial, stopped: finishStopped,
       notNow: notThisOne, split: applySplit, next: nextSession,
       leftToday: function () { return { minutes: minutesLeftToday(), sessions: sessionsLeftToday() }; },
+      reminders: buildReminderSchedule, remindLead: remindLead,
+      quotes: function () { return QUOTES; },
       closedCount: closedCount, freeSlotsOn: freeSlotsOn, blocksOn: blocksOn, eveOf: eveOf
     };
   }

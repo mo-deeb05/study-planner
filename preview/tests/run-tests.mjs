@@ -1042,6 +1042,50 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش أخطاء في الصفحة', c.errors.length===0, c.errors.slice(0,2));
   await c.kill();
 
+  section('التذكيرات: الجدول ومدة التذكير والنص');
+  c = await open('/tmp/sp-test-rem');
+  await c.go();
+  const REMDAY = plus(1), REMPAST = plus(-1);
+  const rem = JSON.parse(await c.ev(`(()=>{
+    const st = window.__sp.state();
+    const day = '${REMDAY}', past = '${REMPAST}';
+    st.subjects = [{ id: 'sub1', name: 'رياضة', exam: null, color: null }];
+    const mk = (id, d, start, extra) => Object.assign({ id: id, subjectId: 'sub1', day: d, startMin: start, minutes: 45, closed: false, state: null }, extra || {});
+    const base = [mk('a1', day, 600), mk('a2', day, null), mk('a3', day, 720, { closed: true }), mk('a4', past, 600)];
+    const at = (lead, list) => {
+      st.sessions = list; st.settings.remindLead = lead;
+      return window.__sp.reminders().map(r => ({ id: r.id, at: r.at, title: r.title, text: r.text }));
+    };
+    const s10 = at(10, base);
+    const s0 = at(0, base);
+    const s30 = at(30, base);
+    const s10b = at(10, base);
+    const many = [];
+    for (let i = 0; i < 40; i++) many.push(mk('m' + i, day, 480 + i));
+    const rot = at(10, many);
+    return JSON.stringify({ s10: s10, s0: s0, s30: s30, s10b: s10b, rot: rot,
+      quotes: window.__sp.quotes(), start: new Date(day + 'T00:00:00').getTime() + 600 * 60000,
+      lead: window.__sp.remindLead() });
+  })()`));
+  const only = rem.s10.map(r => r.id);
+  ok('الجلسة المفتوحة اللي ليها وقت بداية بتعمل تذكير', only.length === 1 && only[0] === 'a1', only);
+  ok('الجلسة اللي من غير وقت بداية مبتاخدش تذكير', only.indexOf('a2') === -1, only);
+  ok('الجلسة المقفولة مبتاخدش تذكير', only.indexOf('a3') === -1, only);
+  ok('الجلسة اللي وقتها عدّى مبتاخدش تذكير', only.indexOf('a4') === -1, only);
+  ok('التذكير بييجي قبل البداية بالمدة المختارة', rem.s10[0] && rem.s10[0].at === rem.start - 10 * 60000, { at: rem.s10[0] && rem.s10[0].at, start: rem.start });
+  ok('من غير تذكير: الموعد بيبقى البداية بالظبط', rem.s0[0] && rem.s0[0].at === rem.start, rem.s0);
+  ok('تغيير المدة بيغيّر كل المواعيد بنفس الفرق', rem.s0[0] && rem.s30[0] && (rem.s0[0].at - rem.s10[0].at === 10 * 60000) && (rem.s10[0].at - rem.s30[0].at === 20 * 60000), { s0: rem.s0[0] && rem.s0[0].at, s10: rem.s10[0] && rem.s10[0].at, s30: rem.s30[0] && rem.s30[0].at });
+  ok('المدة المختارة بتتحفظ في الإعدادات', rem.lead === 10, rem.lead);
+  const approved = rem.quotes.filter(q => q.status === undefined || q.status === 'candidate');
+  const texts = approved.map(q => q.text);
+  const used = rem.rot.map(r => (r.text || '').split(' — ')[0]).filter(Boolean);
+  ok('كل تذكير في الأربعين ليه نص من المعتمدين', rem.rot.length === 40 && rem.rot.every(r => r.text === '' || texts.some(t => r.text.indexOf(t + ' — ') === 0)), rem.rot.filter(r => r.text && !texts.some(t => r.text.indexOf(t + ' — ') === 0)).slice(0, 2));
+  ok('مفيش نص من برّه المعتمدين', used.every(u => texts.indexOf(u) !== -1), used.filter(u => texts.indexOf(u) === -1).slice(0, 3));
+  ok('النص بيدور بين أكتر من نص', new Set(used).size > 1, new Set(used).size);
+  ok('نفس المدخل مرتين بيدي نفس الجدول بالحرف', JSON.stringify(rem.s10) === JSON.stringify(rem.s10b), { a: rem.s10, b: rem.s10b });
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  await c.kill();
+
   server.close();
   console.log('\n' + passes + ' نجح، ' + fails + ' فشل');
   process.exit(fails ? 1 : 0);
