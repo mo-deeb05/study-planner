@@ -18,7 +18,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 : "${ANDROID_SDK:?لازم تحدد ANDROID_SDK}"
 BT="${BUILD_TOOLS:-$ANDROID_SDK/build-tools/34.0.0}"
 PLATFORM_JAR="${PLATFORM_JAR:-$ANDROID_SDK/platforms/android-35/android.jar}"
-VERSION_CODE="${VERSION_CODE:-15}"
+VERSION_CODE="${VERSION_CODE:-16}"
 VERSION_NAME="${VERSION_NAME:-0.3.3}"
 
 OUT="$HERE/out"
