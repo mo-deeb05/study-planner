@@ -64,8 +64,11 @@ async function open(profile) {
       await sleep(100);
     }
   };
-  const click = async sel => { await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw new Error('missing '+${JSON.stringify(sel)});e.click();return true})()`); await sleep(250); };
-  const kill = () => { ws.close(); proc.kill('SIGKILL'); };
+  /* استنى إطارين مرسومين بعد الضغط بدل نوم ثابت، وبعدهم أرضية صغيرة */
+  const frame = () => ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+  const click = async sel => { await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)throw new Error('missing '+${JSON.stringify(sel)});e.click();return true})()`); await frame(); await sleep(60); };
+  const kill = async () => { ws.close(); proc.kill('SIGKILL');
+    for (let i = 0; i < 100 && proc.exitCode === null && proc.signalCode === null; i++) await sleep(20); };
   return { ev, go, click, kill, errors, proc };
 }
 
@@ -135,8 +138,8 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const counter0 = await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`);
   ok('العدّاد صفر بعد الجزئي', counter0 === '0', counter0);
   await sleep(3500);            /* نخلي التخزين ينزل على القرص */
-  c.kill();
-  await sleep(1200);
+  await c.kill();
+  await sleep(150);
   c = await open2('/tmp/sp-test-a');
   await c.go();
   const reopen = await c.ev(`document.getElementById('app').innerText`);
@@ -145,7 +148,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('بعد الفتح: الخلية بتبين ٣٠ دقيقة لسه مطلوبة', /باقي جلسة · ٣٠|باقي · ٣٠|٣٠ من ٤٥/.test(reopen), reopen.slice(0, 220));
   ok('بعد الفتح: العدّاد صفر', (await c.ev(`window.__sp.state().subjects.map(s=>s.postpone.count).join(',')`)) === '0');
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٢) خلطة ٩٠ دقيقة: ٤٥ + ٣٠ باقي جزئي + ١٥ بداية ===== */
   section('خلطة ٩٠ دقيقة: ٤٥ + ٣٠ + ١٥');
@@ -216,7 +219,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('القطع المتبقي متسمّى في السطر وتحت الرقم', dom2.carryRows >= 1 && /باقي جلسة/.test(dom2.sub), dom2);
   ok('علامة «الجاية» كلمة على سطر الجلسة اللي nextSession بيقولها', dom2.pill === 'الجاية' && dom2.pillId === dom2.nextId, dom2);
   ok('سطر «امتحانات قريبة» بصياغة daysLeftText', !!dom2.exam && /امتحانات قريبة/.test(dom2.exam) && /فاضل/.test(dom2.exam), dom2);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٣) بداية ١٥ دقيقة بعد التأجيل التالت + العدّاد ===== */
   section('التأجيل: بديل، بعدين ١٥ دقيقة، بعدين سؤال');
@@ -256,7 +259,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const pair = parts.filter(s => s.afterBreak || s.label === 'تحليل المسألة');
   ok('القسمين بيجمعوا لنفس دقايق الجلسة الأصلية', pair.reduce((a, s) => a + s.min, 0) === 45, parts);
   ok('القسمين بأسماء محددة', pair.some(s => s.label === 'تحليل المسألة') && pair.some(s => s.label === 'حل تمارين'), parts);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٤) امتحان جوه ٣ أيام والسقف مليان: مفيش كسر للسقف ===== */
   section('امتحان جوه ٣ أيام والسقف مليان');
@@ -277,7 +280,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('السقف مليان: بيظهر نقص صريح بدل جلسة مخترعة', second.length === 1 && second[0].shortfall === true, sp);
   const todayCount = sp.filter(s => s.day === TODAY && !s.carry).length;
   ok('مفيش كسر للسقف', todayCount <= 1, { todayCount, sp });
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٥) تقليل عدد الجلسات تحت المخلص ===== */
   section('تقليل عدد الجلسات تحت المخلص');
@@ -297,7 +300,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="save-total"]');
   const total = await c.ev(`window.__sp.state().subjects[0].total`);
   ok('مينفعش أقل من المخلص (١)', total === 1, total);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٦) وضع التجربة معزول ===== */
   section('وضع التجربة معزول');
@@ -309,7 +312,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="exit-demo"]');
   const afterExit = await c.ev(`JSON.stringify({demo: !!window.__sp.state().demo, subs: window.__sp.state().subjects.length, screen: window.__sp.state().ui.screen})`);
   ok('ابدأ خطتي بيخرج من التجربة وبيسيب الإعداد فاضي', JSON.parse(afterExit).demo === false && JSON.parse(afterExit).subs === 0 && JSON.parse(afterExit).screen === 'setup', afterExit);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٧) اليوم يقفل والجلسة لسه مفتوحة: تحويل تلقائي لجزئي ===== */
   section('قفل اليوم والجلسة لسه مفتوحة');
@@ -328,7 +331,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const conv = JSON.parse(await c.ev(`JSON.stringify({closed: window.__sp.state().sessions.filter(s=>s.closed).map(s=>Math.round(s.accMin)), carries: window.__sp.state().sessions.filter(s=>s.carry).map(s=>s.minutes)})`));
   ok('اليوم يقفل: الجلسة اتحوّلت جزئي بالدقايق الفعلية', conv.closed.length === 1 && conv.closed[0] === 15, conv);
   ok('اليوم يقفل: الباقي ٣٠ دقيقة رجع للخطة', conv.carries.length === 1 && conv.carries[0] === 30, conv);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٨) جلسة شغالة واحدة وجلسة واقفة واحدة ===== */
   section('جلسة شغالة واحدة وجلسة واقفة واحدة');
@@ -358,7 +361,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const afterChoice = JSON.parse(await c.ev(`JSON.stringify({open: window.__sp.state().sessions.filter(s=>!s.closed).map(s=>({state:s.state,min:s.minutes,acc:Math.round(s.accMin)})), carries: window.__sp.state().sessions.filter(s=>s.carry).map(s=>s.minutes)})`));
   ok('الاختيار: واحدة تفضل واقفة والتانية تقفل جزئي بالدقايق', afterChoice.open.filter(x => x.state === 'paused').length === 1, afterChoice);
   ok('الاختيار: باقي التانية يرجع للخطة', afterChoice.carries.length === 1 && afterChoice.carries[0] === 30, afterChoice);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ٩) شروط الشكل الخمسة ===== */
   section('شروط الشكل');
@@ -383,7 +386,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="done"]');
   const doneCell = await c.ev(`(()=>{const x=document.querySelector('.sblk.st-done');return x?x.innerText.split(String.fromCharCode(10)).join(' '):''})()`);
   ok('الجلسة المخلصة متمايزة', /خلصت/.test(doneCell), doneCell);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠) المدة بالساعات والدقايق ===== */
   section('المدة بالساعات والدقايق');
@@ -412,7 +415,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const cells60 = await c.ev(`[...document.querySelectorAll('[data-act="cell"]')].map(x=>x.innerText.split(String.fromCharCode(10)).join(' ')).join(' | ')`);
   ok('جلسة ٦٠ دقيقة بتتكتب ساعة في العرض المقسّم', /ساعة/.test(cells60), cells60.slice(0, 140));
   ok('سقف ١٢٠ بيتكتب ساعتين', /ساعتين/.test(await c.ev(`document.getElementById('app').innerText`)));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ب) التبديل بين العرضين وذاكرته ===== */
   section('التبديل بين العرضين');
@@ -428,7 +431,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('التطبيق بيفتكر آخر اختيار بعد إعادة الفتح', (await c.ev(`window.__sp.state().settings.view`)) === 'split');
   await c.click('[data-act="toggle-view"]');
   ok('التبديل بيرجع للمضغوط', (await c.ev(`window.__sp.state().settings.view`)) === 'compact');
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ج) إضافة مواد بعد الأولى ===== */
   section('إضافة مواد بعد الأولى');
@@ -478,7 +481,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('كل مادة ليها جلسات في الخطة', perSubject.every(x => x.s > 0), perSubject);
   ok('جدول الأسبوع فيه أكتر من مادة', (await c.ev(`(()=>{const t=document.getElementById('app').innerText;return ['رياضة','فيزيا','تفاضل'].filter(n=>t.indexOf(n)>=0).length})()`)) >= 2, weekTxt.slice(0, 200));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠د) التنقل بين الأسابيع ===== */
   section('التنقل بين الأسابيع');
@@ -522,7 +525,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const pastTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('الأسبوع اللي فات بيعرض الجلسة اللي اتعملت', /خلصت|✓/.test(pastTxt), pastTxt.slice(0, 200));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠هـ) علامة الامتحان وفاضل كام يوم ===== */
   section('علامة الامتحان وفاضل كام يوم');
@@ -539,7 +542,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('فاضل كام يوم ظاهر جنب المادة', /فاضل|الامتحان النهارده/.test(splitTxt), splitTxt.slice(0, 300));
   const examDayCol = await c.ev(`(()=>{const cols=[...document.querySelectorAll('.scol')];const t=cols.find(x=>/امتحان:/.test(x.innerText));return t?t.innerText.split(String.fromCharCode(10))[0]:''})()`);
   ok('العلامة على اليوم الصح', examDayCol.length > 0, examDayCol);
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠و) مادة بالاسم والمعاد بس ===== */
   section('مادة بالاسم والمعاد بس');
@@ -565,7 +568,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const near = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().subjects.filter(x=>x.name==='مادة بالحجم').map(s=>s.total))`));
   ok('معاد قريب: العدد بينزل ومش بيكسر الخطة', near[0] >= 2 && near[0] <= 6, near);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ز) خمس مواد مطوية ومستقلة ===== */
   section('خمس مواد مطوية');
@@ -605,7 +608,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="fab-add"]');
   ok('زرار الإضافة ثابت وموجود', (await c.ev(`!!document.querySelector('.stickybar [data-act="toggle-add"]')`)) === true);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ح) الشكل: شريط سفلي عائم، كارت البطل، سطور النهاردة، شريحة الامتحان ===== */
   section('الشكل الجديد');
@@ -668,7 +671,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="more"]');if(n)n.click();return true})()`);
   ok('وسم النسخة في الصفحة 0.3.3', /0\.3\.3/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ط) الفتح على جدول الأسبوع دايمًا ===== */
   section('الفتح على جدول الأسبوع');
@@ -696,7 +699,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.go();
   ok('القايمة المفتوحة مش بتفتح لوحدها بعد إعادة الفتح', (await c.ev(`!document.querySelector('.drawerwrap') && window.__sp.state().ui.menu === false`)) === true);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٠ي) مواعيد الصلاة والنوافذ ===== */
   section('مواعيد الصلاة والنوافذ');
@@ -739,7 +742,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const fb = await c.ev(`(()=>{const subs=[{id:'a',name:'x',exam:'${plus(6)}',total:6,done:0,conf:3,weak:0}];const p=ENG.buildPlan(subs,'${TODAY}',{days:2,sess:45,capMin:180,subcap:3,examDates:{},reserved:{},windows:function(){return null}});return p.days[0].sessions.length})()`);
   ok('من غير مواعيد الخطة بتتولد عادي', fb > 0, fb);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٢) وقت الجلسة بإيدك: ضغط مطوّل وسحب داخل اليوم ===== */
   section('وقت الجلسة بإيدك: ضغط مطوّل وسحب');
@@ -788,7 +791,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const afterReload = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>s.id===${JSON.stringify(ntPick.id)}).map(s=>({start:s.startMin,manual:!!s.manualStart}))[0])`));
   ok('الوقت اليدوي بيفضل بعد إعادة الفتح', !!afterReload && afterReload.start === ntFar.start && afterReload.manual === true, afterReload);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٣) حاجة طارئة: وقت محجوز والخطة بتتحرك حواليه ===== */
   section('حاجة طارئة: وقت محجوز والخطة بتتحرك حواليه');
@@ -816,7 +819,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const afterDel = JSON.parse(await c.ev(`JSON.stringify({blocks: window.__sp.state().blocks.length, today: window.__sp.state().sessions.filter(s=>!s.closed&&s.day===ENG.isoOf(new Date())).length, total: window.__sp.state().sessions.filter(s=>!s.closed).length})`));
   ok('شيل الحجز بيرجّع الجلسات ليومها', afterDel.blocks === 0 && afterDel.today === beforeBlock.today && afterDel.total === beforeBlock.total, { beforeBlock, afterDel });
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٤) ليلة الامتحان: ليلة متشددة وواضحة في الجدول ===== */
   section('ليلة الامتحان');
@@ -856,7 +859,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const ntEveTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('ليلة الامتحان باينة في الجدول', /ليلة امتحان/.test(ntEveTxt), ntEveTxt.slice(0, 240));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٤ب) استثناء الـ٢٥: ليلة قصيرة بتاخد جلسة أساسية مقصوصة ===== */
   section('استثناء الـ٢٥ في الليلة القصيرة');
@@ -888,7 +891,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
     ntTrim.slots[ntTrimIdx[0]] + ntTrim.lens[ntTrimIdx[0]] <= ntTrim.nightWin[1], ntTrim);
   ok('باقي جلسات اليوم بكامل مدتها', ntTrim.lens.filter(m => m === 45).length === ntTrim.lens.length - ntTrimIdx.length, ntTrim);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٥) ليلة امتحان في يوم عادي: المادة كلها في الليلة ===== */
   section('ليلة امتحان في يوم عادي: مذاكرة متشددة في الليلة');
@@ -907,7 +910,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('التثبيت واقع في الليلة', !!ntCons && ntCons.start >= eveNight[0] && ntCons.start + ntCons.min <= eveNight[1], { ntCons, eveNight });
   ok('مفيش جلسة برّه نافذة', eveNow.sessions.every(s => s.start !== null && eveWin.some(w => s.start >= w[0] && s.start + s.min <= w[1])), eveNow.sessions);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١٤ج) إعلان سعة الليلة لما ترتفع فوق سعة نوع اليوم ===== */
   section('إعلان سعة الليلة');
@@ -936,7 +939,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const examTags = JSON.parse(await c.ev(`JSON.stringify([...document.querySelectorAll('.day')].filter(x=>x.querySelector('.chip.exam')).map(x=>x.querySelector('.tag').innerText.trim()))`));
   ok('يوم الامتحان مش متعلّم عادي', examTags.length > 0 && examTags.every(t => t === 'امتحان'), examTags);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   /* ===== ١١) تصدير واستيراد ملفات ===== */
   section('تصدير واستيراد');
@@ -947,7 +950,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="nav"][data-screen="more"]');
   const exported = await c.ev(`(()=>{const p=Object.assign({}, window.__sp.state(), {app:'0.2.1', exportedAt:new Date().toISOString()});return JSON.stringify(p)})()`);
   ok('التصدير بيطلع ملف JSON كامل', exported.length > 200 && JSON.parse(exported).subjects.length === 1);
-  c.kill(); await sleep(500);
+  await c.kill();
   c = await open('/tmp/sp-test-g');
   await c.go();
   await setupSubjects(c, [{ name: 'مادة تانية', exam: plus(3), total: 3 }], 90, 25);
@@ -976,7 +979,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const undone = await c.ev(`JSON.stringify(window.__sp.state().subjects.map(s=>s.name))`);
   ok('التراجع بيرجّع اللي كان قبل الاستيراد', undone === beforeNames, { undone, beforeNames });
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
-  c.kill();
+  await c.kill();
 
   /* ===== ١٦) تعارض مجمّع: مثبّتة + وقت محجوز + ليلة امتحان في نفس اليوم ===== */
   section('تعارض مجمّع: مثبّتة + حجز + ليلة امتحان');
@@ -1008,7 +1011,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش جلسة بعد نهاية الليلة', comb.lastEnd<=comb.nightEnd, comb);
   ok('فاضل النهارده اتخصم منه الحجز', comb.left<=90, comb);
   ok('مفيش أخطاء في الصفحة', c.errors.length===0, c.errors.slice(0,2));
-  c.kill(); await sleep(500);
+  await c.kill();
 
   server.close();
   console.log('\n' + passes + ' نجح، ' + fails + ' فشل');
