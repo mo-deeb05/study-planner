@@ -878,7 +878,6 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 3));
   c.kill();
 
-  server.close();
   /* ===== ١٦) تعارض مجمّع: مثبّتة + وقت محجوز + ليلة امتحان في نفس اليوم ===== */
   section('تعارض مجمّع: مثبّتة + حجز + ليلة امتحان');
   c = await open('/tmp/sp-test-z');
@@ -911,6 +910,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش أخطاء في الصفحة', c.errors.length===0, c.errors.slice(0,2));
   c.kill(); await sleep(500);
 
+  server.close();
   console.log('\n' + passes + ' نجح، ' + fails + ' فشل');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
