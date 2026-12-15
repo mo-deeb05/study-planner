@@ -1,11 +1,13 @@
 package com.mo.studyplanner;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -41,6 +43,7 @@ public class MainActivity extends Activity {
     /* أصل عادي (مش file://) عشان localStorage يشتغل بثبات */
     private static final String BASE_URL = "https://appassets.local/";
     private static final int REQ_IMPORT_FILE = 1001;
+    private static final int REQ_NOTIF_PERM = 1002;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -69,6 +72,7 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
 
         web.addJavascriptInterface(new DownloadBridge(this), "AndroidDownload");
+        web.addJavascriptInterface(new RemindersBridge(this), "AndroidReminders");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView v, String url) {
@@ -202,6 +206,54 @@ public class MainActivity extends Activity {
         web.evaluateJavascript(js, null);
     }
 
+    /* ---------- التذكيرات: جسر بين الصفحة والجدولة ---------- */
+    public static class RemindersBridge {
+        private final MainActivity act;
+
+        RemindersBridge(MainActivity a) {
+            act = a;
+        }
+
+        /* الصفحة بتبعت الجدول الكامل. ترجع true لو الجدول اتغيّر واتجدول من جديد. */
+        @JavascriptInterface
+        public boolean sync(String json) {
+            try {
+                return Reminders.sync(act.getApplicationContext(), json);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /* حالة الإشعارات والمنبه الدقيق، عشان الصفحة تقول للمستخدم بدل ما تخبّي */
+        @JavascriptInterface
+        public String status() {
+            boolean granted = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                granted = act.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED;
+            }
+            boolean exact = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.app.AlarmManager am =
+                        (android.app.AlarmManager) act.getSystemService(android.content.Context.ALARM_SERVICE);
+                exact = am != null && am.canScheduleExactAlarms();
+            }
+            return "{\"granted\":" + granted + ",\"exact\":" + exact + "}";
+        }
+
+        @JavascriptInterface
+        public void requestPermission() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                act.runOnUiThread(new Runnable() {
+                    public void run() {
+                        act.requestPermissions(
+                                new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF_PERM);
+                    }
+                });
+            }
+        }
+    }
+
     /* ---------- alert / confirm / اختيار ملف الاستيراد ---------- */
     private class Chrome extends WebChromeClient {
         @Override
@@ -266,6 +318,15 @@ public class MainActivity extends Activity {
                 return false;
             }
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_NOTIF_PERM) {
+            /* الصفحة بتقرأ الحالة بنفسها بعد كده، فمفيش حاجة تتعمل هنا */
+            return;
+        }
+        super.onRequestPermissionsResult(req, perms, res);
     }
 
     @Override

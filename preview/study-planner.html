@@ -760,7 +760,98 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (!s || typeof s !== 'object' || !s.settings) return blankState();
     return normalize(s);
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    syncReminders();
+  }
+
+  /* ---------- التذكيرات ---------- */
+  /* النصوص المعتمدة في docs/quotes-candidates.md. مفيش نص بيتضاف هنا قبل اعتماده. */
+  var QUOTES = [{"id": "q-094-005", "text": "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", "src": "سُورَةُ الشَّرۡحِ: ٥", "short": true, "rot": true}, {"id": "q-094-006", "text": "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا", "src": "سُورَةُ الشَّرۡحِ: ٦", "short": true, "rot": false}, {"id": "q-055-060", "text": "هَلْ جَزَآءُ ٱلْإِحْسَٰنِ إِلَّا ٱلْإِحْسَٰنُ", "src": "سُورَةُ الرَّحۡمَٰن: ٦٠", "short": true, "rot": true}, {"id": "q-099-007", "text": "فَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًۭا يَرَهُۥ", "src": "سُورَةُ الزَّلۡزَلَةِ: ٧", "short": true, "rot": true}, {"id": "q-003-139", "text": "وَلَا تَهِنُوا۟ وَلَا تَحْزَنُوا۟ وَأَنتُمُ ٱلْأَعْلَوْنَ إِن كُنتُم مُّؤْمِنِينَ", "src": "سُورَةُ آلِ عِمۡرَانَ: ١٣٩", "short": true, "rot": true}, {"id": "h-bukhari-001", "text": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ", "src": "صحيح البخاري ١", "short": false, "rot": false}, {"id": "h-muslim-2699a", "text": "مَنْ نَفَّسَ عَنْ مُؤْمِنٍ كُرْبَةً مِنْ كُرَبِ الدُّنْيَا نَفَّسَ اللَّهُ عَنْهُ كُرْبَةً مِنْ كُرَبِ يَوْمِ الْقِيَامَةِ وَمَنْ يَسَّرَ عَلَى مُعْسِرٍ يَسَّرَ اللَّهُ عَلَيْهِ فِي الدُّنْيَا وَالآخِرَةِ وَمَنْ سَتَرَ مُسْلِمًا سَتَرَهُ اللَّهُ فِي الدُّنْيَا وَالآخِرَةِ وَاللَّهُ فِي عَوْنِ الْعَبْدِ مَا كَانَ الْعَبْدُ فِي عَوْنِ أَخِيهِ وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ وَمَا اجْتَمَعَ قَوْمٌ فِي بَيْتٍ مِنْ بُيُوتِ اللَّهِ يَتْلُونَ كِتَابَ اللَّهِ وَيَتَدَارَسُونَهُ بَيْنَهُمْ إِلاَّ نَزَلَتْ عَلَيْهِمُ السَّكِينَةُ وَغَشِيَتْهُمُ الرَّحْمَةُ وَحَفَّتْهُمُ الْمَلاَئِكَةُ وَذَكَرَهُمُ اللَّهُ فِيمَنْ عِنْدَهُ وَمَنْ بَطَّأَ بِهِ عَمَلُهُ لَمْ يُسْرِعْ بِهِ نَسَبُهُ", "src": "صحيح مسلم ٢٦٩٩أ", "short": false, "rot": false}, {"id": "h-bukhari-5027", "text": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ", "src": "صحيح البخاري ٥٠٢٧", "short": true, "rot": true}];
+  var REMIND_HASH_KEY = 'sp2.reminders.hash';
+
+  function remindLead() { return Math.max(0, Number(state.settings.remindLead == null ? 10 : state.settings.remindLead)); }
+
+  /* موعد كل جلسة مفتوحة عندها وقت بداية، ناقص مدة التذكير المسبق */
+  function buildReminderSchedule() {
+    var out = [], lead = remindLead();
+    var shorts = QUOTES.filter(function (q) { return q.short && q.rot; });
+    (state.sessions || []).forEach(function (ss) {
+      if (ss.closed || !ss.day || ss.startMin === null || ss.startMin === undefined) return;
+      var sub = subject(ss.subjectId);
+      var when = new Date(ss.day + 'T00:00:00');
+      if (isNaN(when.getTime())) return;
+      var at = when.getTime() + Number(ss.startMin) * 60000 - lead * 60000;
+      if (at <= Date.now()) return;
+      var pick = shorts.length ? shorts[Math.abs(hashStr(ss.id)) % shorts.length] : null;
+      out.push({
+        id: ss.id, at: at,
+        title: (sub ? sub.name : 'جلسة') + (lead ? ' بعد ' + lead + ' دقيقة' : ''),
+        text: pick ? pick.text + ' — ' + pick.src : ''
+      });
+    });
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out;
+  }
+
+  function hashStr(str) {
+    var h = 5381;
+    for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return h;
+  }
+
+  /* بيتبعت للجافا لما محتوى الجدول يتغيّر بس. فتح التطبيق أو استعادة الصفحة ما بيبعتوش حاجة. */
+  function syncReminders() {
+    try {
+      if (!window.AndroidReminders || typeof window.AndroidReminders.sync !== 'function') return;
+      var payload = JSON.stringify(buildReminderSchedule());
+      var last = localStorage.getItem(REMIND_HASH_KEY) || '';
+      if (payload === last) return;
+      window.AndroidReminders.sync(payload);
+      localStorage.setItem(REMIND_HASH_KEY, payload);
+    } catch (e) {}
+  }
+
+  function remindersStatus() {
+    try {
+      if (!window.AndroidReminders || typeof window.AndroidReminders.status !== 'function') return null;
+      return JSON.parse(window.AndroidReminders.status());
+    } catch (e) { return null; }
+  }
+
+  /* اختيار مدة التذكير المسبق، مستخدم في شاشة الإعداد وشاشة «أكتر» */
+  function leadSelectHTML(cur) {
+    var v0 = cur == null ? 10 : Number(cur);
+    return '<label>التذكير قبل الجلسة</label><select id="lead">' +
+      [0, 5, 10, 15, 30].map(function (v) {
+        return '<option value="' + v + '"' + (v0 === v ? ' selected' : '') + '>' + (v === 0 ? 'من غير تذكير' : 'قبلها ' + ar(v) + ' دقيقة') + '</option>';
+      }).join('') + '</select>';
+  }
+
+  /* أول ما التذكير يتشغّل، نطلب إذن الإشعارات مرة واحدة */
+  function askNotifIfNeeded() {
+    if (remindLead() <= 0) return;
+    var st = remindersStatus();
+    if (st && st.granted === false) {
+      try { window.AndroidReminders.requestPermission(); } catch (e) {}
+    }
+  }
+
+  /* حالة التذكيرات زي ما الموبايل بيقولها، من غير ما نخبّي حاجة */
+  function reminderNoteHTML() {
+    var st = remindersStatus();
+    var n = buildReminderSchedule().length;
+    var bits = [];
+    if (n) bits.push('متجدول ' + ar(n) + ' تذكير');
+    if (st) {
+      if (!st.granted) bits.push('الإشعارات مقفولة فالتذكير مش هيوصل');
+      if (st.exact === false) bits.push('دقة المنبه مقفولة فالتذكير ممكن يتأخر دقايق');
+    }
+    if (!bits.length) return '';
+    var msg = '<p class="small">' + bits.join(' · ') + '.</p>';
+    if (st && !st.granted) msg += '<button data-act="ask-notif">اسمح بالإشعارات</button>';
+    return msg;
+  }
 
   /* ---------- حسابات ---------- */
   function subject(id) { return state.subjects.filter(function (s) { return s.id === id; })[0] || null; }
@@ -1386,6 +1477,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<div class="card"><h2>الإعدادات</h2>' +
       '<label>سقف اليوم</label><div class="row"><div><input id="capH" type="number" min="0" max="12" value="' + Math.floor(st.capMin / 60) + '"><span class="small">ساعة</span></div>' +
       '<div><input id="capM" type="number" min="0" max="59" step="5" value="' + (st.capMin % 60) + '"><span class="small">دقيقة</span></div></div>' +
+      leadSelectHTML(st.remindLead) +
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (st.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
       '</select><button data-act="save-setup">' + (state.subjects.length ? 'ضيف المواد دي للخطة' : 'احفظ وابدأ') + '</button></div>';
@@ -1902,9 +1994,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<label>سقف اليوم (دلوقتي ' + fmtDur(state.settings.capMin) + ')</label>' +
       '<div class="row"><div><input id="capH" type="number" min="0" max="12" value="' + Math.floor(state.settings.capMin / 60) + '"><span class="small">ساعة</span></div>' +
       '<div><input id="capM" type="number" min="0" max="59" step="5" value="' + (state.settings.capMin % 60) + '"><span class="small">دقيقة</span></div></div>' +
+      leadSelectHTML(state.settings.remindLead) +
       '<label>مدة الجلسة (دقيقة)</label><select id="sess">' +
       [25, 45, 60].map(function (v) { return '<option value="' + v + '"' + (state.settings.sess === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') +
-      '</select><button data-act="save-settings">احفظ الإعدادات</button></div>' +
+      '</select><button data-act="save-settings">احفظ الإعدادات</button>' + reminderNoteHTML() + '</div>' +
       prayerCardHTML() +
       '<div class="card"><h2>تصدير</h2><p class="small">ملف JSON واحد فيه كل حاجة: المواد، الجلسات، والسجل.</p>' +
       '<button data-act="export">صدّر ملف</button><div id="exportMsg" class="small"></div></div>' +
@@ -1993,6 +2086,10 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (now() < suppressClickUntil) return;
     var act = el.getAttribute('data-act');
     if (act === 'noop') return;
+    if (act === 'ask-notif') {
+      try { if (window.AndroidReminders) window.AndroidReminders.requestPermission(); } catch (e) {}
+      return;
+    }
     if (act === 'add-block') {
       state.ui.blockDraft = { date: el.getAttribute('data-date') || todayISO(), minutes: 60, label: '' };
       state.ui.menu = false;
@@ -2065,6 +2162,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var cm = Number(document.getElementById('capM').value) || 0;
       state.settings.capMin = Math.max(15, ch * 60 + cm) || 180;
       state.settings.sess = Number(document.getElementById('sess').value) || 45;
+      var leadA = document.getElementById('lead');
+      if (leadA) state.settings.remindLead = Number(leadA.value) || 0;
+      askNotifIfNeeded();
       var made = subs.map(function (s, i) {
         return {
           id: 'sub-' + Math.random().toString(36).slice(2, 8),
@@ -2160,6 +2260,9 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var sm = Number(document.getElementById('capM').value) || 0;
       state.settings.capMin = Math.max(15, sh * 60 + sm) || state.settings.capMin;
       state.settings.sess = Number(document.getElementById('sess').value) || state.settings.sess;
+      var leadB = document.getElementById('lead');
+      if (leadB) state.settings.remindLead = Number(leadB.value) || 0;
+      askNotifIfNeeded();
       rebuild(false); save(); render(); return;
     }
     if (act === 'save-exam') {
