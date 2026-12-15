@@ -1108,6 +1108,32 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('حفظ تاني من غير تغيير مش بيبعت تاني', syncCalls.after2 === 1, syncCalls);
   ok('تغيير مدة التذكير بيبعت جدول جديد', syncCalls.after3 === 2 && syncCalls.same === false, syncCalls);
   ok('الفتح بيسيب البصمة زي ما هي', syncCalls.booting === false && syncCalls.hash === true, syncCalls);
+  const clearCalls = JSON.parse(await c.ev(`(()=>{
+    const calls = [];
+    window.AndroidReminders = {
+      sync: function (p) { calls.push(p); return true; },
+      status: function () { return '{"granted":true,"exact":true,"hasStore":true}'; },
+      requestPermission: function () {}
+    };
+    const st = window.__sp.state();
+    st.sessions = [{ id: 'd1', subjectId: 'sub1', day: '${REMDAY}', startMin: 600, minutes: 45, closed: false }];
+    st.settings.remindLead = 10;
+    window.__sp.save();
+    const filled = calls[calls.length - 1];
+    st.settings.remindLead = -1;
+    window.__sp.save();
+    const off = calls[calls.length - 1];
+    st.settings.remindLead = 10;
+    window.__sp.save();
+    const back = calls[calls.length - 1];
+    st.sessions = [];
+    window.__sp.save();
+    const deleted = calls[calls.length - 1];
+    return JSON.stringify({ filled: filled, off: off, back: back, deleted: deleted, count: calls.length });
+  })()`));
+  ok('«مقفول» بعد جدول مليان بيبعت جدول فاضي صراحة', clearCalls.filled !== '[]' && clearCalls.off === '[]', clearCalls);
+  ok('الرجوع من «مقفول» بيسجّل الجدول تاني', clearCalls.back !== '[]', clearCalls.back);
+  ok('مسح آخر جلسة بيبعت جدول فاضي', clearCalls.deleted === '[]', clearCalls.deleted);
   const mig = JSON.parse(await c.ev(`(()=>{
     const calls = [];
     window.__storeHas = false;
@@ -1116,6 +1142,9 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
       status: function () { return JSON.stringify({ granted: true, exact: true, hasStore: window.__storeHas }); },
       requestPermission: function () {}
     };
+    const st = window.__sp.state();
+    st.sessions = [{ id: 'e1', subjectId: 'sub1', day: '${REMDAY}', startMin: 600, minutes: 45, closed: false }];
+    st.settings.remindLead = 10;
     window.__sp.migrate();
     const empty = calls.length;
     window.__sp.migrate();
