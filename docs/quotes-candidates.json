@@ -6,7 +6,8 @@
   "reference": "رسم عثماني، منقول من api.alquran.cloud (نص تنزيل)",
   "url": "https://api.alquran.cloud/v1/ayah/94:5/quran-uthmani",
   "chars": 30,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "آية كاملة، منقولة كاملة من نص التنزيل، ومفيش اقتطاع."
  },
  {
   "kind": "quran",
@@ -15,7 +16,8 @@
   "reference": "رسم عثماني، منقول من api.alquran.cloud (نص تنزيل)",
   "url": "https://api.alquran.cloud/v1/ayah/94:6/quran-uthmani",
   "chars": 29,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "آية كاملة، منقولة كاملة من نص التنزيل، ومفيش اقتطاع."
  },
  {
   "kind": "quran",
@@ -24,7 +26,8 @@
   "reference": "رسم عثماني، منقول من api.alquran.cloud (نص تنزيل)",
   "url": "https://api.alquran.cloud/v1/ayah/55:60/quran-uthmani",
   "chars": 46,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "آية كاملة، منقولة كاملة من نص التنزيل، ومفيش اقتطاع."
  },
  {
   "kind": "quran",
@@ -33,7 +36,8 @@
   "reference": "رسم عثماني، منقول من api.alquran.cloud (نص تنزيل)",
   "url": "https://api.alquran.cloud/v1/ayah/99:7/quran-uthmani",
   "chars": 49,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "آية كاملة، منقولة كاملة من نص التنزيل، ومفيش اقتطاع."
  },
  {
   "kind": "quran",
@@ -42,7 +46,8 @@
   "reference": "رسم عثماني، منقول من api.alquran.cloud (نص تنزيل)",
   "url": "https://api.alquran.cloud/v1/ayah/3:139/quran-uthmani",
   "chars": 81,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "آية كاملة، منقولة كاملة من نص التنزيل، ومفيش اقتطاع."
  },
  {
   "kind": "hadith",
@@ -51,7 +56,8 @@
   "reference": "متن الحديث كما هو منشور على sunnah.com",
   "url": "https://sunnah.com/bukhari:1",
   "chars": 197,
-  "bucket": "طويل (جوه التطبيق)"
+  "bucket": "طويل (جوه التطبيق)",
+  "grade": "الكتاب نفسه مصنّف صحيح (Sahih al-Bukhari 1)، والصفحة المنشورة ما بتحملش سطر درجة منفصل. أي حديث من مجموعة بتعرض درجة على صفحتها هيتنقل نص الدرجة زي ما هي."
  },
  {
   "kind": "hadith",
@@ -60,7 +66,8 @@
   "reference": "متن الحديث كما هو منشور على sunnah.com",
   "url": "https://sunnah.com/muslim:2699",
   "chars": 744,
-  "bucket": "طويل (جوه التطبيق)"
+  "bucket": "طويل (جوه التطبيق)",
+  "grade": "الكتاب نفسه مصنّف صحيح (Sahih Muslim 2699a)، والصفحة المنشورة ما بتحملش سطر درجة منفصل. أي حديث من مجموعة بتعرض درجة على صفحتها هيتنقل نص الدرجة زي ما هي."
  },
  {
   "kind": "hadith",
@@ -69,6 +76,7 @@
   "reference": "متن الحديث كما هو منشور على sunnah.com",
   "url": "https://sunnah.com/bukhari:5027",
   "chars": 48,
-  "bucket": "قصير (ينفع إشعار)"
+  "bucket": "قصير (ينفع إشعار)",
+  "grade": "الكتاب نفسه مصنّف صحيح (Sahih al-Bukhari 5027)، والصفحة المنشورة ما بتحملش سطر درجة منفصل. أي حديث من مجموعة بتعرض درجة على صفحتها هيتنقل نص الدرجة زي ما هي."
  }
 ]
