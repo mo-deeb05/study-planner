@@ -172,6 +172,18 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('عدد الجلسات = جلسات النهارده المخططة بس (الباقي مش جلسة)', left2.sessions === todayPlanned, { left2, todayPlanned });
   const planned = mix.reduce((a, s) => a + s.min, 0);
   ok('القطع الموجودة في الخطة دقايقها مضبوطة', planned > 0, planned);
+  /* الدقايق والعدد بنفس القاعدة: نقفل جلسة كاملة ونشوف الاتنين بيتحركوا بنفس المقدار */
+  const beforeM = await c.ev(`(()=>({t:(document.querySelector('.herosub')||{innerText:''}).innerText,left:window.__sp.leftToday().minutes}))()`);
+  await openCell(c);
+  await c.click('[data-act="start"]');
+  const runDur = await c.ev(`(()=>{const st=window.__sp.state();const s=st.sessions.filter(x=>x.state==='running')[0];return s?Math.round((s.minutes||0)-(s.accMin||0)):0})()`);
+  await advance(c, runDur);
+  await sleep(120);
+  await c.click('[data-act="done"]');
+  const afterM = await c.ev(`(()=>({t:(document.querySelector('.herosub')||{innerText:''}).innerText,left:window.__sp.leftToday().minutes}))()`);
+  ok('الدقايق في الكارت = leftToday().minutes وبتنقص بمقدار الجلسة اللي اتقفلت',
+     runDur > 0 && beforeM.left - afterM.left === runDur && beforeM.t !== afterM.t, { beforeM, afterM, runDur });
+  const leftNow = JSON.parse(await c.ev(`JSON.stringify(window.__sp.leftToday())`));
   await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();return true})()`);
   await sleep(300);
   const dom2 = await c.ev(`(()=>{const rows=[...document.querySelectorAll('.trow')];
@@ -183,7 +195,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
     const ex=document.querySelector('.examline');
     return {plannedRows,carryRows,sub,pill:p?p.innerText.trim():null,pillId:pr?pr.getAttribute('data-id'):null,
             nextId:window.__sp.next()?window.__sp.next().id:null,exam:ex?ex.innerText:null}})()`);
-  ok('الرقم والسطور من نفس التعريف: سطور مخططة = العدّاد', dom2.plannedRows === left2.sessions, { dom2, left2 });
+  ok('الرقم والسطور من نفس التعريف: سطور مخططة = العدّاد', dom2.plannedRows === leftNow.sessions, { dom2, leftNow });
   ok('القطع المتبقي متسمّى في السطر وتحت الرقم', dom2.carryRows >= 1 && /باقي جلسة/.test(dom2.sub), dom2);
   ok('علامة «الجاية» كلمة على سطر الجلسة اللي nextSession بيقولها', dom2.pill === 'الجاية' && dom2.pillId === dom2.nextId, dom2);
   ok('سطر «امتحانات قريبة» بصياغة daysLeftText', !!dom2.exam && /امتحانات قريبة/.test(dom2.exam) && /فاضل/.test(dom2.exam), dom2);
@@ -610,6 +622,25 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   await c.click('[data-act="close-add"]');
   ok('قفل الإضافة بيرجّع الشاشة زي ما كانت', (await c.ev(`!document.getElementById('newExam')`)) === true);
   await c.click('[data-act="nav"][data-screen="more"]');
+  /* حدود «امتحانات قريبة»: التعريف = امتحان جوه أيام الخطة (٢١) ولسه فيه جلسات مفتوحة */
+  const origExam = await c.ev(`window.__sp.state().subjects[0].exam`);
+  const setExam = d => c.ev(`(()=>{window.__sp.state().subjects[0].exam=${JSON.stringify(d)};window.__sp.rebuild(false);return true})()`);
+  const readExam = () => c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="home"]');if(n)n.click();
+    const e=document.querySelector('.examline');return e?e.innerText:null})()`);
+  await setExam(plus(0)); const t0 = await readExam();
+  ok('امتحان النهاردة: السطر بيقول الامتحان النهارده', !!t0 && /الامتحان النهارده/.test(t0), t0);
+  await setExam(plus(1)); const t1 = await readExam();
+  ok('امتحان بكرة: فاضل يوم', !!t1 && /فاضل يوم/.test(t1), t1);
+  await setExam(plus(2)); const t2 = await readExam();
+  ok('امتحان بعد يومين: فاضل يومين', !!t2 && /فاضل يومين/.test(t2), t2);
+  await setExam(plus(21)); const t21 = await readExam();
+  ok('امتحان على حد أيام الخطة (٢١): السطر بيظهر', !!t21 && /فاضل/.test(t21), t21);
+  await setExam(plus(22)); const t22 = await readExam();
+  ok('امتحان برّه أيام الخطة (٢٢): السطر بيختفي', t22 === null, t22);
+  await setExam(plus(-1)); const tpast = await readExam();
+  ok('امتحان فات: السطر بيختفي', tpast === null, tpast);
+  await setExam(origExam); await readExam();
+  await c.ev(`(()=>{const n=document.querySelector('[data-act="nav"][data-screen="more"]');if(n)n.click();return true})()`);
   ok('وسم النسخة في الصفحة 0.3.3', /0\.3\.3/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
