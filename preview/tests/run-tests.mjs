@@ -879,6 +879,38 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   c.kill();
 
   server.close();
+  /* ===== ١٦) تعارض مجمّع: مثبّتة + وقت محجوز + ليلة امتحان في نفس اليوم ===== */
+  section('تعارض مجمّع: مثبّتة + حجز + ليلة امتحان');
+  c = await open('/tmp/sp-test-z');
+  await c.go();
+  await setupSubjects(c, [{ name: 'امتحان بكرة', exam: plus(1), total: 8 }, { name: 'بعيدة', exam: plus(12), total: 8 }], 180, 45);
+  const ntPinId = await c.ev(`(()=>{const st=window.__sp.state();const s=st.sessions.filter(x=>x.day==='${TODAY}'&&!x.closed)[0];if(!s)throw new Error('no session today');s.manualStart=true;window.__sp.save();return s.id})()`);
+  await c.go();
+  await c.ev(`(()=>{const b=[...document.querySelectorAll('[data-act="add-block"]')].find(x=>x.getAttribute('data-date')==='${TODAY}');if(!b)throw new Error('no add-block');b.click();return true})()`);
+  await sleep(350);
+  await c.ev(`(()=>{document.getElementById('blockMin').value='90';document.getElementById('blockLabel').value='ورقة';document.querySelector('[data-act="block-save"]').click();return true})()`);
+  await sleep(700);
+  const comb = JSON.parse(await c.ev(`(()=>{const st=window.__sp.state();const day=st.plan.days.filter(d=>d.date==='${TODAY}')[0];
+    const today=st.sessions.filter(s=>!s.closed&&s.day==='${TODAY}');
+    const cc=ENG.CITIES[st.settings.prayer.city];
+    const tm=ENG.prayerTimes('${TODAY}',cc[1],cc[2],-new Date().getTimezoneOffset()/60);
+    const win=ENG.windowsOf(tm);
+    const placed=today.filter(s=>s.startMin!==null&&s.startMin!==undefined);
+    return JSON.stringify({pin: today.filter(s=>s.id===${JSON.stringify(ntPinId)}).map(s=>({start:s.startMin,min:s.minutes,manual:!!s.manualStart})),
+      today: today.length, eve: day?day.eve:null, blocks: st.blocks.length,
+      inWin: placed.every(s=>win.some(w=>s.startMin>=w[0]&&s.startMin+s.minutes<=w[1])),
+      nightEnd: win[win.length-1][1],
+      lastEnd: placed.length?Math.max.apply(null,placed.map(s=>s.startMin+s.minutes)):0,
+      left: window.__sp.leftToday().minutes})})()`));
+  ok('المثبّتة فضلت مثبّتة بعد الحجز', comb.pin.length===1 && comb.pin[0].manual===true, comb.pin);
+  ok('الحجز اتسجل والنهارده سعتها نزلت', comb.blocks===1 && comb.today<4, comb);
+  ok('اليوم متعلّم كليلة امتحان', Array.isArray(comb.eve) && comb.eve.length===1, comb.eve);
+  ok('كل جلسات النهارده جوه نوافذ بكامل مدتها', comb.inWin===true, comb);
+  ok('مفيش جلسة بعد نهاية الليلة', comb.lastEnd<=comb.nightEnd, comb);
+  ok('فاضل النهارده اتخصم منه الحجز', comb.left<=90, comb);
+  ok('مفيش أخطاء في الصفحة', c.errors.length===0, c.errors.slice(0,2));
+  c.kill(); await sleep(500);
+
   console.log('\n' + passes + ' نجح، ' + fails + ' فشل');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
