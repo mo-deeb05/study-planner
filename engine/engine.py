@@ -119,44 +119,116 @@ def windows_of(times):
     return out
 
 
-def window_slots(windows, sess=45):
-    """كام جلسة كاملة تدخل في النوافذ دي."""
-    if not windows:
-        return 0
-    return sum(max(0, (b - a) // sess) for a, b in windows)
+# استثناء الـ٢٥: الليلة (المغرب → العشاء) لو أقصر من جلسة كاملة بس فيها ٢٥ دقيقة على الأقل،
+# بتتحسب جلسة أساسية مقصوصة واحدة بطول النافذة. الاستثناء للّيلة بس، مش قاعدة لباقي النوافذ.
+TRIM_MIN = 25
+# أقل فاصل بين جلسات ليلة الامتحان لما تبقى أكتر من جلسة في نفس النافذة.
+BREAK_MIN = 10
 
 
-def place_in_windows(n, windows, sess=45):
-    """يحط n جلسة جوه النوافذ بالترتيب، ويرجّع دقيقة البداية لكل جلسة (None لو مفيش مكان)."""
+def _win_slots(win, sess, trim_min=0):
+    """(عدد الجلسات، طول الجلسة المقصوصة أو None) لنافذة واحدة."""
+    a, b = win
+    n = max(0, (b - a) // sess)
+    if n:
+        return n, None
+    if trim_min and (b - a) >= trim_min:
+        return 1, b - a
+    return 0, None
+
+
+def _win_slots_at(win, sess, trim_min=0, break_min=0):
+    """(بداية، مدة) لكل جلسة تدخل نافذة واحدة، بفاصل اختياري بين الجلسات."""
+    a, b = win
     out = []
-    if not windows:
-        return [None] * n
-    i, cur = 0, windows[0][0]
-    for _ in range(n):
-        placed = False
-        while i < len(windows):
-            a, b = windows[i]
-            if cur < a:
-                cur = a
-            if cur + sess <= b:
-                out.append(cur)
-                cur += sess
-                placed = True
-                break
-            i += 1
-            if i < len(windows):
-                cur = windows[i][0]
-        if not placed:
-            out.append(None)
+    step = sess + max(0, break_min)
+    t = a
+    while t + sess <= b:
+        out.append((t, sess))
+        t += step
+    if not out and trim_min and (b - a) >= trim_min:
+        out.append((a, b - a))
     return out
 
 
-def night_slots(windows, sess=45):
-    """سعة الليلة: آخر نافذة في النهار (المغرب → العشاء) بالسعات."""
+def window_slots(windows, sess=45, trim_min=TRIM_MIN):
+    """كام جلسة تدخل في النوافذ دي. استثناء الـ٢٥ بيتحسب للّيلة (آخر نافذة) بس."""
     if not windows:
         return 0
-    a, b = windows[-1]
-    return max(0, (b - a) // sess)
+    n = sum(_win_slots(w, sess, 0)[0] for w in windows[:-1])
+    return n + _win_slots(windows[-1], sess, trim_min)[0]
+
+
+def night_slots(windows, sess=45, trim_min=TRIM_MIN):
+    """سعة الليلة: آخر نافذة في النهار (المغرب → العشاء)."""
+    if not windows:
+        return 0
+    return _win_slots(windows[-1], sess, trim_min)[0]
+
+
+def night_trim(windows, sess=45, trim_min=TRIM_MIN):
+    """طول الجلسة المقصوصة في الليلة، أو ٠ لو الليلة شايلة جلسة كاملة أو أقصر من الحد."""
+    if not windows:
+        return 0
+    return _win_slots(windows[-1], sess, trim_min)[1] or 0
+
+
+def place_with_lens(n, windows, sess=45, trim_min=TRIM_MIN, flags=None, break_min=BREAK_MIN):
+    """يحط n جلسة جوه النوافذ ويرجّع (بداية، مدة) لكل واحدة (None لو مفيش مكان).
+    flags لو اتبعتت: الجلسات المعلّمة بتبقى جلسات ليلة امتحان — تاخد آخر نافذة الأول وبفاصل
+    بينها، والفايض يقع في آخر النهار أقرب ما يكون للّيلة."""
+    if not windows:
+        return [(None, sess)] * n
+    last = len(windows) - 1
+    if not flags or not any(flags):
+        out = []
+        for wi, w in enumerate(windows):
+            out.extend(_win_slots_at(w, sess, trim_min if wi == last else 0))
+        out = out[:n]
+        out.extend([(None, sess)] * (n - len(out)))
+        return out
+    night = _win_slots_at(windows[last], sess, trim_min, break_min)
+    day = []
+    for wi in range(last):
+        for st, mins in _win_slots_at(windows[wi], sess, 0):
+            day.append((wi, st, mins))
+    eve_idx = [i for i, f in enumerate(flags) if f]
+    oth_idx = [i for i, f in enumerate(flags) if not f]
+    out = [(None, sess)] * n
+    k = 0
+    for i in eve_idx:
+        if k < len(night):
+            out[i] = night[k]
+            k += 1
+    # الفايض: آخر النهار أقرب ما يكون للّيلة، وبفاصل عن جلسات الليلة اللي في نفس النافذة
+    taken_day = []
+    spare = []
+    end = len(day)
+    for i in eve_idx[k:]:
+        got = None
+        while end > 0:
+            end -= 1
+            wi, st, mins = day[end]
+            if any(w2 == wi and abs(st - st2) < sess + break_min for w2, st2 in taken_day):
+                spare.append((st, mins))
+                continue
+            got = (st, mins)
+            taken_day.append((wi, st))
+            break
+        if got:
+            out[i] = got
+    pool = [(st, mins) for wi, st, mins in day[:end]] + spare + night[k:]
+    j = 0
+    for i in oth_idx:
+        if j < len(pool):
+            out[i] = pool[j]
+            j += 1
+    return out
+
+
+def place_in_windows(n, windows, sess=45, trim_min=TRIM_MIN):
+    """يحط n جلسة جوه النوافذ بالترتيب، ويرجّع دقيقة البداية لكل جلسة (None لو مفيش مكان)."""
+    return [s for s, _ in place_with_lens(n, windows, sess, trim_min)]
 
 
 def eve_subjects(d, subs):
@@ -173,42 +245,8 @@ def eve_first(ordered, eve_ids):
 
 
 def place_with_night(flags, windows, sess=45):
-    """توزيع بيحترم الليلة: جلسات ليلة الامتحان تاخد آخر نافذة الأول، والباقي من أول النهار.
-    لو الليلة مش شايلة كل جلساتها، الفايض يقع في آخر النهار أقرب ما يكون لليلة."""
-    out = [None] * len(flags)
-    if not windows:
-        return out
-    slots = []
-    for wi, (a, b) in enumerate(windows):
-        t = a
-        while t + sess <= b:
-            slots.append((wi, t))
-            t += sess
-    if not slots:
-        return out
-    last = len(windows) - 1
-    night = [t for wi, t in slots if wi == last]
-    day = [t for wi, t in slots if wi != last]
-    night_items = [i for i, f in enumerate(flags) if f]
-    day_items = [i for i, f in enumerate(flags) if not f]
-    k = 0
-    for i in night_items:
-        if k < len(night):
-            out[i] = night[k]
-            k += 1
-    spare_night = night[k:]
-    end = len(day)
-    for i in night_items[k:]:
-        if end > 0:
-            end -= 1
-            out[i] = day[end]
-    pool = day[:end] + spare_night
-    j = 0
-    for i in day_items:
-        if j < len(pool):
-            out[i] = pool[j]
-            j += 1
-    return out
+    """توزيع بيحترم الليلة (بدايات بس) — التفاصيل في place_with_lens."""
+    return [s for s, _ in place_with_lens(len(flags), windows, sess, flags=flags)]
 
 
 def slots_of(cap_min, sess):
@@ -315,6 +353,9 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
             # ليلة الامتحان: لو اليوم نفسه سعته صفر، الليلة لوحدها بتاخد جلسة
             if eve_ids and cap_sl == 0:
                 cap_sl = min(1, night_slots(win, sess))
+            # ليلة الامتحان: جلسات متعددة بسقف المادة، مش فتح اليوم كله
+            elif eve_ids:
+                cap_sl = max(cap_sl, min(subcap, window_slots(win, sess)))
         active = [s for s in subs if s['exam'] > d and rem[s['id']] > 0]
         used = {}
         day_plan = []
@@ -341,13 +382,15 @@ def build_plan(subs, today, days=30, normal_min=180, light_min=45,
                     day_plan.append((s['id'], 'study'))
                     rem[s['id']] -= 1; used[s['id']] = used.get(s['id'], 0) + 1; left -= 1
         if not win:
-            slots_out = [None] * len(day_plan)
+            placed = [(None, sess)] * len(day_plan)
         elif eve_ids:
-            slots_out = place_with_night([x in eve_ids for x, t in day_plan], win, sess)
+            placed = place_with_lens(len(day_plan), win, sess, flags=[x in eve_ids for x, t in day_plan])
         else:
-            slots_out = place_in_windows(len(day_plan), win, sess)
+            placed = place_with_lens(len(day_plan), win, sess)
+        slots_out = [s for s, _ in placed]
+        lens_out = [m for _, m in placed]
         plan[d] = {'kind': kind, 'sessions': day_plan, 'unused_min': (normal_min % sess) if kind == 'normal' else 0,
-                   'windows': win or [], 'eve': eve_ids, 'slots': slots_out}
+                   'windows': win or [], 'eve': eve_ids, 'slots': slots_out, 'lens': lens_out}
         if all(rem[s['id']] == 0 for s in subs):
             break
     return plan, rem, warn
@@ -390,13 +433,13 @@ def spaced_reviews(plan, subs, today, sess=45, subcap=3, last_done=None,
                 continue
             cap = capacity(plan[d])
             if windows and windows.get(d):
-                cap = min(cap, window_slots(windows[d], sess))
+                cap = min(cap, window_slots(windows[d], sess, trim_min=0))
             if len(plan[d]['sessions']) >= cap:
                 continue
             if any(x == s['id'] and t == 'review' for x, t in plan[d]['sessions']):
                 continue
             plan[d]['sessions'].append((s['id'], 'review'))
-            plan[d]['slots'] = place_in_windows(len(plan[d]['sessions']), (windows or {}).get(d), sess)
+            plan[d]['slots'] = place_in_windows(len(plan[d]['sessions']), (windows or {}).get(d), sess, trim_min=0)
             placed += 1
             last = d
             added.append((s['id'], d))

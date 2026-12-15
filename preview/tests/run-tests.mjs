@@ -468,7 +468,10 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const pastCells = await c.ev(`document.querySelectorAll('[data-act="cell"]').length + document.querySelectorAll('[data-act="resume-cell"]').length`);
   ok('الأسبوع اللي فات مافيهوش خلايا خطة', pastCells === 0, pastCells);
   /* وبعد ما نحط جلسة مخلصة في الأسبوع اللي فات تظهر */
-  await c.ev(`(()=>{const st=window.__sp.state();const d='${plus(-3)}';st.sessions.push({id:'old-1',subjectId:st.subjects[0].id,type:'study',minutes:45,day:d,accMin:45,closed:true,state:'closed',log:[{at:Date.now(),min:45,kind:'done'}],startDay:d,endDay:d});window.__sp.save();return true})()`);
+  /* الأسبوع بيبدأ السبت: بنختار يوم مضمون إنه في الأسبوع اللي فات */
+  const ntSinceSat = (new Date().getDay() + 1) % 7;
+  const ntPastDay = plus(-(ntSinceSat + 1));
+  await c.ev(`(()=>{const st=window.__sp.state();const d='${ntPastDay}';st.sessions.push({id:'old-1',subjectId:st.subjects[0].id,type:'study',minutes:45,day:d,accMin:45,closed:true,state:'closed',log:[{at:Date.now(),min:45,kind:'done'}],startDay:d,endDay:d});window.__sp.save();return true})()`);
   await c.go();
   ok('بعد إعادة الفتح رجع للأسبوع الحالي', /الأسبوع الحالي/.test(await c.ev(`document.querySelector('.weeklbl').innerText`)));
   await c.click('[data-act="week-prev"]');      /* الأسبوع اللي فيه الجلسة المسجلة */
@@ -764,12 +767,55 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   const friSess = JSON.parse(await c.ev(`JSON.stringify(window.__sp.state().sessions.filter(s=>s.day==='${ntFri}').map(s=>({type:s.type,start:s.startMin,min:s.minutes,sub:s.subjectId})))`));
   ok('الليلة فيها تثبيت أو مراجعة للمادة اللي امتحانها بكرة', friSess.some(s => s.type === 'consolidate' || s.type === 'review'), friSess);
   ok('جلسة الليلة جوه نافذة الليل (المغرب → العشاء)',
-    friSess.length > 0 && friSess.every(s => s.start !== null && s.start >= ntNight[0] && s.start + s.min <= ntNight[1]), { friSess, ntNight });
+    friSess.some(s => s.start !== null && s.start >= ntNight[0] && s.start + s.min <= ntNight[1]), { friSess, ntNight });
+  ok('ليلة الامتحان جلسات متعددة مش جلسة واحدة', friSess.length > 1, friSess);
+  ok('ومش فتح اليوم كله (سقف المادة)', friSess.length <= 3, friSess);
+  ok('كل جلسة في الليلة جوه نافذة بكامل مدتها',
+    friSess.every(s => s.start !== null && friWin.some(w => s.start >= w[0] && s.start + s.min <= w[1])), { friSess, friWin });
+  ok('نوم محفوظ: مفيش جلسة بعد نهاية الليلة',
+    friSess.every(s => s.start !== null && s.start + s.min <= ntNight[1]), { friSess, ntNight });
+  ok('في فاصل بين جلسات الليلة اللي في نفس النافذة',
+    friSess.slice().sort((a, b) => a.start - b.start).every((s, i, arr) => i === 0 ||
+      arr[i - 1].start + arr[i - 1].min + 10 <= s.start ||
+      !friWin.some(w => s.start >= w[0] && s.start + s.min <= w[1] && arr[i - 1].start >= w[0] && arr[i - 1].start + arr[i - 1].min <= w[1])),
+    friSess);
   ok('ليلة السبت وليلة الاتنين متعاملين كل واحد لوحده',
     !!satPlan && satPlan.eve.length === 0 && !!sunPlan && sunPlan.eve.length === 1 && sunPlan.eve[0] !== friPlan.eve[0], { satPlan, sunPlan });
   await toSplit(c);
   const ntEveTxt = await c.ev(`document.getElementById('app').innerText`);
   ok('ليلة الامتحان باينة في الجدول', /ليلة امتحان/.test(ntEveTxt), ntEveTxt.slice(0, 240));
+  ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
+  c.kill(); await sleep(500);
+
+  /* ===== ١٤ب) استثناء الـ٢٥: ليلة قصيرة بتاخد جلسة أساسية مقصوصة ===== */
+  section('استثناء الـ٢٥ في الليلة القصيرة');
+  c = await open('/tmp/sp-test-x2');
+  await c.go();
+  const ntTrim = JSON.parse(await c.ev(`(()=>{
+    const W = [[300,340],[340,380],[380,420],[420,460],[1050,1079]];
+    const W24 = [[300,340],[340,380],[380,420],[420,460],[1050,1074]];
+    const FULL = [[300,340],[340,380],[380,420],[420,460],[1023,1100]];
+    const MID = [[300,329],[360,380]];
+    const subs = [{id:1,name:'كيميا',exam:'${plus(9)}',total:6,done:0,conf:3,weak:0}];
+    const p = ENG.buildPlan(subs, '${plus(0)}', {days:1, capMin:180, lightMin:45, sess:45, subcap:3, windows:function(){return W}});
+    const d = p.days[0];
+    return JSON.stringify({
+      night: ENG.nightSlots(W,45), trim: ENG.nightTrim(W,45),
+      n24: ENG.nightSlots(W24,45), fullTrim: ENG.nightTrim(FULL,45), mid: ENG.windowSlots(MID,45),
+      slots: d.slots, lens: d.lens, nightWin: W[W.length-1]
+    });
+  })()`));
+  ok('الليلة ٢٩ دقيقة بتتحسب جلسة مقصوصة', ntTrim.night === 1 && ntTrim.trim === 29, ntTrim);
+  ok('ليلة ٢٤ دقيقة مش جلسة', ntTrim.n24 === 0, ntTrim);
+  ok('ليلة شايلة جلسة كاملة مفيش فيها قص', ntTrim.fullTrim === 0, ntTrim);
+  ok('نافذة ٢٩ دقيقة في وسط النهار مش جلسة', ntTrim.mid === 0, ntTrim);
+  const ntTrimIdx = ntTrim.lens.map((m, i) => m !== 45 ? i : -1).filter(i => i >= 0);
+  ok('في الخطة جلسة واحدة مقصوصة بطول الليلة',
+    ntTrimIdx.length === 1 && ntTrim.lens[ntTrimIdx[0]] === 29, ntTrim);
+  ok('الجلسة المقصوصة جوه الليلة بطولها',
+    ntTrimIdx.length === 1 && ntTrim.slots[ntTrimIdx[0]] >= ntTrim.nightWin[0] &&
+    ntTrim.slots[ntTrimIdx[0]] + ntTrim.lens[ntTrimIdx[0]] <= ntTrim.nightWin[1], ntTrim);
+  ok('باقي جلسات اليوم بكامل مدتها', ntTrim.lens.filter(m => m === 45).length === ntTrim.lens.length - ntTrimIdx.length, ntTrim);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   c.kill(); await sleep(500);
 

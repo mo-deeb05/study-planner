@@ -1,7 +1,8 @@
 from datetime import date, timedelta
 from engine import (build_plan, slack, cumulative_warnings, slots_of, day_slots,
                     spaced_reviews, city_times, prayer_times, windows_of, window_slots,
-                    place_in_windows)
+                    place_in_windows, night_slots, night_trim, place_with_lens,
+                    TRIM_MIN, BREAK_MIN)
 
 T = date(2026, 12, 15)          # الثلاثاء
 FAILS = 0
@@ -15,13 +16,14 @@ def check(name, cond, extra=None):
 
 
 def cap_of(p, sess=45, normal_min=180, light_min=45):
+    """سعة اليوم حسب نوعه. ليلة الامتحان سقفها سقف المادة في اليوم (subcap) مش سقف النوع،
+    فبناخد الأكبر بين الاتنين."""
     if p['kind'] == 'exam':
         return 1
-    if p['kind'] == 'buffer':
-        return 0
-    if p['kind'] == 'light':
-        return slots_of(light_min, sess)
-    return slots_of(normal_min, sess)
+    base = 0 if p['kind'] == 'buffer' else (slots_of(light_min, sess) if p['kind'] == 'light' else slots_of(normal_min, sess))
+    if p.get('eve'):
+        return max(base, 3)
+    return base
 
 
 def show(title, subs, **kw):
@@ -155,6 +157,70 @@ check('١١: من غير مواعيد الخطة بتتولد عادي',
       (len(plan_fb[D]['sessions']), len(plan_fb2[D]['sessions'])))
 check('١١: من غير مواعيد مفيش بدايات مزيفة', plan_fb[D]['slots'] == [None] * len(plan_fb[D]['sessions']), plan_fb[D]['slots'])
 check('١١: الحساب المستحيل بيرجع None', prayer_times(date(2026, 6, 21), 89.0, 31.0, 2.0) is None)
+
+# ---------- ٠.٣.٠: استثناء الـ٢٥ في الليلة القصيرة ----------
+night29 = [(5 * 60, 5 * 60 + 40), (5 * 60 + 40, 5 * 60 + 80), (5 * 60 + 80, 5 * 60 + 120),
+           (5 * 60 + 120, 5 * 60 + 160), (17 * 60 + 30, 17 * 60 + 59)]
+check('١٢: الليلة ٢٩ دقيقة بتتحسب جلسة أساسية مقصوصة', night_slots(night29, 45) == 1, night29)
+check('١٢: طول الجلسة المقصوصة = طول الليلة', night_trim(night29, 45) == 29, night29)
+check('١٢: نافذة ٢٩ دقيقة في وسط النهار مش جلسة',
+      window_slots([(5 * 60, 5 * 60 + 29), (6 * 60, 6 * 60 + 20)], 45) == 0,
+      window_slots([(5 * 60, 5 * 60 + 29), (6 * 60, 6 * 60 + 20)], 45))
+night24 = [(17 * 60 + 30, 17 * 60 + 54)]
+check('١٢: ليلة ٢٤ دقيقة مش جلسة', night_slots(night24, 45) == 0 and night_trim(night24, 45) == 0, night24)
+night77 = [(17 * 60 + 3, 18 * 60 + 20)]
+check('١٢: ليلة شايلة جلسة كاملة مفيش فيها قص',
+      night_slots(night77, 45) == 1 and night_trim(night77, 45) == 0, night77)
+check('١٢: الحد ٢٥ دقيقة بالظبط بيدخل', night_slots([(17 * 60, 17 * 60 + 25)], 45) == 1, TRIM_MIN)
+
+subs_t = [dict(id=1, name='كيميا', exam=D + timedelta(days=9), total=6, done=0, conf=3, weak=0)]
+plan_t, _, _ = build_plan(subs_t, D, days=1, normal_min=180, sess=45, windows={D: night29})
+starts_t = plan_t[D]['slots']
+lens_t = plan_t[D]['lens']
+night_start, night_end = night29[-1]
+trim_idx = [i for i, m in enumerate(lens_t) if m != 45]
+check('١٢: الجلسة المقصوصة اتحطت جوه الليلة',
+      len(trim_idx) == 1 and starts_t[trim_idx[0]] >= night_start
+      and starts_t[trim_idx[0]] + lens_t[trim_idx[0]] <= night_end, (starts_t, lens_t))
+check('١٢: مدة الجلسة المقصوصة ٢٩ مش ٤٥', len(trim_idx) == 1 and lens_t[trim_idx[0]] == 29, lens_t)
+check('١٢: باقي الجلسات بكامل مدتها',
+      all(m == 45 for i, m in enumerate(lens_t) if i not in trim_idx), lens_t)
+check('١٢: من غير نوافذ مفيش قص', all(m == 45 for m in
+      build_plan(subs_t, D, days=1, normal_min=180, sess=45, windows=None)[0][D]['lens']))
+
+# ---------- ٠.٣.٠: ليلة الامتحان جلسات متعددة بسقف وفواصل ----------
+LW = date(2026, 12, 16)          # الأربع = يوم خفيف
+exam_next = LW + timedelta(days=1)
+subs_e = [dict(id=1, name='فيزيا', exam=exam_next, total=9, done=0, conf=3, weak=0)]
+wins_e = windows_of(city_times('cairo', LW, 2.0))
+plan_e, _, _ = build_plan(subs_e, LW, days=2, normal_min=180, light_min=45, sess=45, subcap=3,
+                          windows={LW: wins_e})
+sess_e = plan_e[LW]['sessions']
+check('١٢: يوم خفيف قبل الامتحان متعلّم كليلة', plan_e[LW]['eve'] == [1], plan_e[LW]['eve'])
+check('١٢: ليلة الامتحان جلسات متعددة مش جلسة واحدة', len(sess_e) > 1, sess_e)
+check('١٢: ومش فتح اليوم كله', len(sess_e) <= 3, sess_e)
+
+
+def _window_of(start, minutes, wins):
+    for a, b in wins:
+        if a <= start and start + minutes <= b:
+            return (a, b)
+    return None
+
+
+eve_slots = sorted([(plan_e[LW]['slots'][i], plan_e[LW]['lens'][i]) for i in range(len(sess_e))],
+                   key=lambda x: (x[0] is None, x[0]))
+check('١٢: كل جلسة في الليلة جوه نافذة بكامل مدتها',
+      all(_window_of(s, m, wins_e) for s, m in eve_slots), eve_slots)
+gaps_ok = True
+for i in range(1, len(eve_slots)):
+    w1 = _window_of(*eve_slots[i - 1], wins_e)
+    w2 = _window_of(*eve_slots[i], wins_e)
+    if w1 and w1 == w2 and eve_slots[i][0] - (eve_slots[i - 1][0] + eve_slots[i - 1][1]) < BREAK_MIN:
+        gaps_ok = False
+check('١٢: في فاصل بين جلسات الليلة اللي في نفس النافذة', gaps_ok, eve_slots)
+check('١٢: نوم محفوظ — مفيش جلسة بعد نهاية الليلة',
+      all(s is None or s + m <= wins_e[-1][1] for s, m in eve_slots), eve_slots)
 
 print("\n" + ("كل الاختبارات نجحت" if not FAILS else str(FAILS) + " اختبار فشل"))
 raise SystemExit(1 if FAILS else 0)
