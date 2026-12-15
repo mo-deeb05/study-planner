@@ -120,7 +120,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('المضغوط من غير تمرير أفقي', (await c.ev(`document.documentElement.scrollWidth <= window.innerWidth + 1`)) === true);
   ok('المضغوط فيه سطر فاضل لكل يوم', (await c.ev(`document.querySelectorAll('.cleft').length`)) === 7);
   ok('شريط دلوقتي موجود', (await c.ev(`!!document.querySelector('[data-act="now-continue"]') && !!document.querySelector('[data-act="now-resched"]')`)) === true);
-  ok('سطر فاضل النهارده بالساعات', /فاضل النهارده/.test(home) && /٣ ساعات/.test(home), home.slice(0, 160));
+  ok('سطر فاضل النهارده بالساعات', /متاح النهارده/.test(home) && /٣ ساعات/.test(home), home.slice(0, 160));
   await toSplit(c);
   await openCell(c);
   await c.click('[data-act="start"]');
@@ -185,7 +185,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
     return hs + ' و' + arNum(r) + ' دقيقة';
   };
   const shownMins = () => c.ev(`(()=>{const t=(document.querySelector('.herosub')||{innerText:''}).innerText;
-    const m=t.match(/^فاضل النهارده (.+?) من سقف/);return m?m[1]:null})()`);
+    const m=t.match(/^متاح النهارده (.+?) من سقف/);return m?m[1]:null})()`);
   const beforeM = await c.ev(`(()=>({t:(document.querySelector('.herosub')||{innerText:''}).innerText,left:window.__sp.leftToday().minutes}))()`);
   const beforeShown = await shownMins();
   ok('الدقايق المعروضة في الكارت = leftToday().minutes', beforeShown === fmtDur(beforeM.left), { beforeShown, left: beforeM.left, expect: fmtDur(beforeM.left) });

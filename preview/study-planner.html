@@ -1630,7 +1630,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     var ex = examsSoon();
     var html = '<div class="card hero">' +
       '<div class="heroline">باقي النهاردة ' + sessionsWord(left) + '</div>' +
-      '<div class="herosub">فاضل النهارده ' + fmtDur(mins) + ' من سقف ' + fmtDur(state.settings.capMin) +
+      '<div class="herosub">متاح النهارده ' + fmtDur(mins) + ' من سقف ' + fmtDur(state.settings.capMin) +
       (carryLeftToday() ? ' · و' + ar(carryLeftToday()) + ' باقي جلسة لسه مفتوحة' : '') + '</div>';
     if (ex.length) {
       var shown = ex.slice(0, 2).map(function (x) { return esc(x.name) + ' ' + daysLeftText(x.exam); }).join(' · ');
@@ -1680,7 +1680,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     if (here) html += heroHTML() + todayRowsHTML();
     html += weekNavHTML();
     if (!here) {
-      html += '<div class="card"><div class="muted">فاضل النهارده</div><div class="big">' + fmtDur(minutesLeftToday()) + '</div>' +
+      html += '<div class="card"><div class="muted">متاح النهارده</div><div class="big">' + fmtDur(minutesLeftToday()) + '</div>' +
         '<div class="small">من سقف ' + fmtDur(state.settings.capMin) + ' · ' + ar(sessionsLeftToday()) + ' جلسة لسه مفتوحة النهارده</div></div>';
     }
     html += '<div class="card week">';
