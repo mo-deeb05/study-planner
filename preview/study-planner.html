@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مساعد المذاكرة 0.3.5</title>
+<title>مساعد المذاكرة 0.3.6</title>
 <style>
 :root{--bg:#080C0E;--card:rgba(255,255,255,.055);--raised:rgba(255,255,255,.085);--ink:#F2F4F7;--dim:#93A1A8;--silver:#C8CDD4;--line:rgba(255,255,255,.10);--accent:#3ED9C6;--accentink:#06201E;--blur:blur(16px);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -770,25 +770,41 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   var QUOTES = [{"id": "q-094-005", "text": "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", "src": "سُورَةُ الشَّرۡحِ: ٥", "short": true, "rot": true}, {"id": "q-094-006", "text": "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا", "src": "سُورَةُ الشَّرۡحِ: ٦", "short": true, "rot": false}, {"id": "q-055-060", "text": "هَلْ جَزَآءُ ٱلْإِحْسَٰنِ إِلَّا ٱلْإِحْسَٰنُ", "src": "سُورَةُ الرَّحۡمَٰن: ٦٠", "short": true, "rot": true}, {"id": "q-099-007", "text": "فَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًۭا يَرَهُۥ", "src": "سُورَةُ الزَّلۡزَلَةِ: ٧", "short": true, "rot": true}, {"id": "q-003-139", "text": "وَلَا تَهِنُوا۟ وَلَا تَحْزَنُوا۟ وَأَنتُمُ ٱلْأَعْلَوْنَ إِن كُنتُم مُّؤْمِنِينَ", "src": "سُورَةُ آلِ عِمۡرَانَ: ١٣٩", "short": true, "rot": true}, {"id": "h-bukhari-001", "text": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ", "src": "صحيح البخاري ١", "short": false, "rot": false}, {"id": "h-muslim-2699a", "text": "مَنْ نَفَّسَ عَنْ مُؤْمِنٍ كُرْبَةً مِنْ كُرَبِ الدُّنْيَا نَفَّسَ اللَّهُ عَنْهُ كُرْبَةً مِنْ كُرَبِ يَوْمِ الْقِيَامَةِ وَمَنْ يَسَّرَ عَلَى مُعْسِرٍ يَسَّرَ اللَّهُ عَلَيْهِ فِي الدُّنْيَا وَالآخِرَةِ وَمَنْ سَتَرَ مُسْلِمًا سَتَرَهُ اللَّهُ فِي الدُّنْيَا وَالآخِرَةِ وَاللَّهُ فِي عَوْنِ الْعَبْدِ مَا كَانَ الْعَبْدُ فِي عَوْنِ أَخِيهِ وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ وَمَا اجْتَمَعَ قَوْمٌ فِي بَيْتٍ مِنْ بُيُوتِ اللَّهِ يَتْلُونَ كِتَابَ اللَّهِ وَيَتَدَارَسُونَهُ بَيْنَهُمْ إِلاَّ نَزَلَتْ عَلَيْهِمُ السَّكِينَةُ وَغَشِيَتْهُمُ الرَّحْمَةُ وَحَفَّتْهُمُ الْمَلاَئِكَةُ وَذَكَرَهُمُ اللَّهُ فِيمَنْ عِنْدَهُ وَمَنْ بَطَّأَ بِهِ عَمَلُهُ لَمْ يُسْرِعْ بِهِ نَسَبُهُ", "src": "صحيح مسلم ٢٦٩٩أ", "short": false, "rot": false}, {"id": "h-bukhari-5027", "text": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ", "src": "صحيح البخاري ٥٠٢٧", "short": true, "rot": true}];
   var REMIND_HASH_KEY = 'sp2.reminders.hash';
 
-  function remindLead() { return Math.max(0, Number(state.settings.remindLead == null ? 10 : state.settings.remindLead)); }
+  /* -1 = مقفول، ٠ = تنبيه عند البداية بس، أكبر من صفر = تنبيه قبل الجلسة ومعاه تنبيه البداية */
+  function remindLead() {
+    var v = state.settings.remindLead == null ? 10 : Number(state.settings.remindLead);
+    if (isNaN(v)) return 10;
+    return v < 0 ? -1 : v;
+  }
 
-  /* موعد كل جلسة مفتوحة عندها وقت بداية، ناقص مدة التذكير المسبق */
+  /* تذكيرين لكل جلسة مفتوحة ليها وقت بداية: واحد قبل البداية بالمدة المختارة، وواحد عند البداية.
+     الهوية مختلفة لكل واحد (|pre و|start) عشان ما يلغوش بعض. */
   function buildReminderSchedule() {
     var out = [], lead = remindLead();
+    if (lead < 0) return out;
     var shorts = QUOTES.filter(function (q) { return q.short && q.rot; });
+    var now = Date.now();
     (state.sessions || []).forEach(function (ss) {
       if (ss.closed || !ss.day || ss.startMin === null || ss.startMin === undefined) return;
       var sub = subject(ss.subjectId);
       var when = new Date(ss.day + 'T00:00:00');
       if (isNaN(when.getTime())) return;
-      var at = when.getTime() + Number(ss.startMin) * 60000 - lead * 60000;
-      if (at <= Date.now()) return;
-      var pick = shorts.length ? shorts[Math.abs(hashStr(ss.id)) % shorts.length] : null;
-      out.push({
-        id: ss.id, at: at,
-        title: (sub ? sub.name : 'جلسة') + (lead ? ' بعد ' + lead + ' دقيقة' : ''),
-        text: pick ? pick.text + ' — ' + pick.src : ''
-      });
+      var name = sub ? sub.name : 'جلسة';
+      var start = when.getTime() + Number(ss.startMin) * 60000;
+      if (lead > 0) {
+        var pre = start - lead * 60000;
+        if (pre > now) {
+          var pick = shorts.length ? shorts[Math.abs(hashStr(ss.id)) % shorts.length] : null;
+          out.push({
+            id: ss.id + '|pre', at: pre,
+            title: name + ' بعد ' + ar(lead) + ' دقيقة',
+            text: pick ? pick.text + ' — ' + pick.src : ''
+          });
+        }
+      }
+      if (start > now) {
+        out.push({ id: ss.id + '|start', at: start, title: name + ' — وقت البدء', text: '' });
+      }
     });
     out.sort(function (a, b) { return a.at - b.at; });
     return out;
@@ -824,12 +840,28 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     } catch (e) { return null; }
   }
 
+  /* ترحيل مرة واحدة بس: لو مخزن الجافا فاضي (زي أول تركيب فوق نسخة قديمة) بنبعت الجدول مرة واحدة.
+     بعد كده المخزن مش فاضي، فمسح تخزين الصفحة مش بيرجّع جدول أقدم ولا بيبعت حاجة. */
+  function migrateRemindersIfEmpty() {
+    try {
+      if (!window.AndroidReminders || typeof window.AndroidReminders.status !== 'function') return;
+      var st = remindersStatus();
+      if (!st || st.hasStore) return;
+      var payload = JSON.stringify(buildReminderSchedule());
+      if (payload === '[]') return;
+      window.AndroidReminders.sync(payload);
+      localStorage.setItem(REMIND_HASH_KEY, payload);
+    } catch (e) {}
+  }
+
   /* اختيار مدة التذكير المسبق، مستخدم في شاشة الإعداد وشاشة «أكتر» */
   function leadSelectHTML(cur) {
     var v0 = cur == null ? 10 : Number(cur);
-    return '<label>التذكير قبل الجلسة</label><select id="lead">' +
-      [0, 5, 10, 15, 30].map(function (v) {
-        return '<option value="' + v + '"' + (v0 === v ? ' selected' : '') + '>' + (v === 0 ? 'من غير تذكير' : 'قبلها ' + ar(v) + ' دقيقة') + '</option>';
+    var opts = [[-1, 'مقفول'], [0, 'عند البداية بس'], [5, 'قبلها ٥ دقايق'],
+      [10, 'قبلها ١٠ دقايق'], [15, 'قبلها ١٥ دقيقة'], [30, 'قبلها ٣٠ دقيقة']];
+    return '<label>التذكيرات</label><select id="lead">' +
+      opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (v0 === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('') + '</select>';
   }
 
@@ -845,16 +877,23 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   /* حالة التذكيرات زي ما الموبايل بيقولها، من غير ما نخبّي حاجة */
   function reminderNoteHTML() {
     var st = remindersStatus();
+    var lead = remindLead();
     var n = buildReminderSchedule().length;
     var bits = [];
-    if (n) bits.push('متجدول ' + ar(n) + ' تذكير');
-    if (st) {
+    if (lead < 0) {
+      bits.push('التذكيرات مقفولة');
+    } else if (st && st.hasStore === false) {
+      bits.push('التذكيرات هتتسجّل أول ما تحفظ');
+    } else if (n) {
+      bits.push('متجدول ' + ar(n) + ' تذكير');
+    }
+    if (st && lead >= 0) {
       if (!st.granted) bits.push('الإشعارات مقفولة فالتذكير مش هيوصل');
       if (st.exact === false) bits.push('دقة المنبه مقفولة فالتذكير ممكن يتأخر دقايق');
     }
     if (!bits.length) return '';
     var msg = '<p class="small">' + bits.join(' · ') + '.</p>';
-    if (st && !st.granted) msg += '<button data-act="ask-notif">اسمح بالإشعارات</button>';
+    if (st && !st.granted && lead >= 0) msg += '<button data-act="ask-notif">اسمح بالإشعارات</button>';
     return msg;
   }
 
@@ -2012,7 +2051,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.5 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.6 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -2340,7 +2379,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.3.5', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.3.6', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
@@ -2459,6 +2498,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
     }
     save(); render();
     SP_BOOTING = false;
+    migrateRemindersIfEmpty();
     window.__sp = {
       state: function () { return state; }, save: save, rebuild: rebuild, checkpoint: checkpoint,
       start: startSession, done: finishDone, partial: finishPartial, stopped: finishStopped,
@@ -2468,6 +2508,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       syncState: function () {
         return { booting: SP_BOOTING, hash: localStorage.getItem(REMIND_HASH_KEY) };
       },
+      migrate: migrateRemindersIfEmpty,
       quotes: function () { return QUOTES; },
       closedCount: closedCount, freeSlotsOn: freeSlotsOn, blocksOn: blocksOn, eveOf: eveOf
     };

@@ -6,7 +6,7 @@
 # المتغيرات الاختيارية:
 #   BUILD_TOOLS   مجلد build-tools (افتراضي: $ANDROID_SDK/build-tools/34.0.0)
 #   PLATFORM_JAR  مسار android.jar (افتراضي: $ANDROID_SDK/platforms/android-35/android.jar)
-#   VERSION_CODE / VERSION_NAME   (افتراضي 18 / 0.3.5)
+#   VERSION_CODE / VERSION_NAME   (افتراضي 19 / 0.3.6)
 #   ECJ_JAR       مسار ecj.jar لو مفيش javac على الجهاز
 #   KEYSTORE      مسار ملف التوقيع. لو مش موجود، البناء بيطلع APK غير موقّع.
 #   KS_PASS_FILE  ملف فيه سطر واحد: pass:<كلمة السر>
@@ -18,8 +18,8 @@ ROOT="$(cd "$HERE/.." && pwd)"
 : "${ANDROID_SDK:?لازم تحدد ANDROID_SDK}"
 BT="${BUILD_TOOLS:-$ANDROID_SDK/build-tools/34.0.0}"
 PLATFORM_JAR="${PLATFORM_JAR:-$ANDROID_SDK/platforms/android-35/android.jar}"
-VERSION_CODE="${VERSION_CODE:-18}"
-VERSION_NAME="${VERSION_NAME:-0.3.5}"
+VERSION_CODE="${VERSION_CODE:-19}"
+VERSION_NAME="${VERSION_NAME:-0.3.6}"
 
 OUT="$HERE/out"
 rm -rf "$OUT" "$HERE/classes" "$HERE/dex"

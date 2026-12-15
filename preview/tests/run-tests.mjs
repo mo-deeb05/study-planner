@@ -698,7 +698,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
      && qc.find(x=>x.id==='h-muslim-2699a').url === 'https://sunnah.com/muslim:2699a',
      qc.filter(x=>x.kind==='hadith').map(x=>[x.id,x.book_chapter,x.url]));
   ok('التدوير القصير للقصير بس، و٩٤:٦ مش فيه', qc.every(x=> x.short_rotation ? (x.bucket==='short') : true) && qc.find(x=>x.id==='q-094-006').short_rotation === false, qc.filter(x=>x.short_rotation).map(x=>x.id));
-  ok('وسم النسخة في الصفحة 0.3.5', /0\.3\.5/.test(await c.ev(`document.getElementById('app').innerText`)));
+  ok('وسم النسخة في الصفحة 0.3.6', /0\.3\.6/.test(await c.ev(`document.getElementById('app').innerText`)));
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   await c.kill();
 
@@ -1042,7 +1042,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('مفيش أخطاء في الصفحة', c.errors.length===0, c.errors.slice(0,2));
   await c.kill();
 
-  section('التذكيرات: الجدول ومدة التذكير والنص');
+  section('التذكيرات: الجدول والنص والترحيل');
   c = await open('/tmp/sp-test-rem');
   await c.go();
   const REMDAY = plus(1), REMPAST = plus(-1);
@@ -1058,30 +1058,29 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
       st.sessions = list; st.settings.remindLead = lead;
       return window.__sp.reminders().map(r => ({ id: r.id, at: r.at, title: r.title, text: r.text }));
     };
-    const s10 = at(10, base);
-    const s0 = at(0, base);
-    const s30 = at(30, base);
-    const s10b = at(10, base);
+    const off = at(-1, base), only = at(0, base), s10 = at(10, base), s30 = at(30, base), s10b = at(10, base);
     const many = [];
     for (let i = 0; i < 40; i++) many.push(mk('m' + i, day, 480 + i));
     const rot = at(10, many);
-    return JSON.stringify({ s10: s10, s0: s0, s30: s30, s10b: s10b, rot: rot,
+    return JSON.stringify({ off: off, only: only, s10: s10, s30: s30, s10b: s10b, rot: rot,
       quotes: window.__sp.quotes(), start: new Date(day + 'T00:00:00').getTime() + 600 * 60000,
       lead: window.__sp.remindLead() });
   })()`));
-  const only = rem.s10.map(r => r.id);
-  ok('الجلسة المفتوحة اللي ليها وقت بداية بتعمل تذكير', only.length === 1 && only[0] === 'a1', only);
-  ok('الجلسة اللي من غير وقت بداية مبتاخدش تذكير', only.indexOf('a2') === -1, only);
-  ok('الجلسة المقفولة مبتاخدش تذكير', only.indexOf('a3') === -1, only);
-  ok('الجلسة اللي وقتها عدّى مبتاخدش تذكير', only.indexOf('a4') === -1, only);
-  ok('التذكير بييجي قبل البداية بالمدة المختارة', rem.s10[0] && rem.s10[0].at === rem.start - 10 * 60000, { at: rem.s10[0] && rem.s10[0].at, start: rem.start });
-  ok('من غير تذكير: الموعد بيبقى البداية بالظبط', rem.s0[0] && rem.s0[0].at === rem.start, rem.s0);
-  ok('تغيير المدة بيغيّر كل المواعيد بنفس الفرق', rem.s0[0] && rem.s30[0] && (rem.s0[0].at - rem.s10[0].at === 10 * 60000) && (rem.s10[0].at - rem.s30[0].at === 20 * 60000), { s0: rem.s0[0] && rem.s0[0].at, s10: rem.s10[0] && rem.s10[0].at, s30: rem.s30[0] && rem.s30[0].at });
+  const remIds = xs => xs.map(r => r.id);
+  ok('«مقفول» بيرجّع جدول فاضي', rem.off.length === 0, rem.off);
+  ok('«عند البداية بس» بيدي تذكير واحد عند البداية', rem.only.length === 1 && rem.only[0].id === 'a1|start' && rem.only[0].at === rem.start, rem.only);
+  ok('«قبلها ١٠» بيدي تذكيرين: قبل البداية والبداية', rem.s10.length === 2 && remIds(rem.s10).indexOf('a1|pre') !== -1 && remIds(rem.s10).indexOf('a1|start') !== -1, rem.s10);
+  ok('تذكير «قبل» بييجي قبل البداية بالمدة المختارة', rem.s10[0] && rem.s10[0].at === rem.start - 10 * 60000 && rem.s10[0].id === 'a1|pre', { at: rem.s10[0] && rem.s10[0].at, start: rem.start });
+  ok('تذكير البداية على البداية بالظبط', rem.s10[1] && rem.s10[1].id === 'a1|start' && rem.s10[1].at === rem.start, rem.s10[1]);
+  ok('الجلسة اللي من غير وقت بداية مبتاخدش تذكير', remIds(rem.s10).every(x => x.indexOf('a2') !== 0), remIds(rem.s10));
+  ok('الجلسة المقفولة مبتاخدش تذكير', remIds(rem.s10).every(x => x.indexOf('a3') !== 0), remIds(rem.s10));
+  ok('الجلسة اللي وقتها عدّى مبتاخدش تذكير', remIds(rem.s10).every(x => x.indexOf('a4') !== 0), remIds(rem.s10));
+  ok('تغيير المدة بيغيّر تذكير «قبل» بنفس الفرق', rem.s30[0] && rem.s10[0] && (rem.s10[0].at - rem.s30[0].at === 20 * 60000), { s10: rem.s10[0] && rem.s10[0].at, s30: rem.s30[0] && rem.s30[0].at });
   ok('المدة المختارة بتتحفظ في الإعدادات', rem.lead === 10, rem.lead);
-  const approved = rem.quotes.filter(q => q.status === undefined || q.status === 'candidate');
-  const texts = approved.map(q => q.text);
-  const used = rem.rot.map(r => (r.text || '').split(' — ')[0]).filter(Boolean);
-  ok('كل تذكير في الأربعين ليه نص من المعتمدين', rem.rot.length === 40 && rem.rot.every(r => r.text === '' || texts.some(t => r.text.indexOf(t + ' — ') === 0)), rem.rot.filter(r => r.text && !texts.some(t => r.text.indexOf(t + ' — ') === 0)).slice(0, 2));
+  const texts = rem.quotes.map(q => q.text);
+  const preEntries = rem.rot.filter(r => r.id.indexOf('|pre') > 0);
+  const used = preEntries.map(r => (r.text || '').split(' — ')[0]).filter(Boolean);
+  ok('كل تذكير «قبل» في الأربعين ليه نص من المعتمدين', preEntries.length === 40 && preEntries.every(r => r.text === '' || texts.some(t => r.text.indexOf(t + ' — ') === 0)), preEntries.filter(r => r.text && !texts.some(t => r.text.indexOf(t + ' — ') === 0)).slice(0, 2));
   ok('مفيش نص من برّه المعتمدين', used.every(u => texts.indexOf(u) !== -1), used.filter(u => texts.indexOf(u) === -1).slice(0, 3));
   ok('النص بيدور بين أكتر من نص', new Set(used).size > 1, new Set(used).size);
   ok('نفس المدخل مرتين بيدي نفس الجدول بالحرف', JSON.stringify(rem.s10) === JSON.stringify(rem.s10b), { a: rem.s10, b: rem.s10b });
@@ -1089,7 +1088,7 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
     const calls = [];
     window.AndroidReminders = {
       sync: function (p) { calls.push(p); return true; },
-      status: function () { return '{"granted":true,"exact":true}'; },
+      status: function () { return '{"granted":true,"exact":true,"hasStore":true}'; },
       requestPermission: function () {}
     };
     const st = window.__sp.state();
@@ -1110,6 +1109,25 @@ const advance = (c, minutes) => c.ev(`(()=>{window.__real=window.__real||Date.no
   ok('حفظ تاني من غير تغيير مش بيبعت تاني', syncCalls.after2 === 1, syncCalls);
   ok('تغيير مدة التذكير بيبعت جدول جديد', syncCalls.after3 === 2 && syncCalls.same === false, syncCalls);
   ok('الفتح بيسيب البصمة زي ما هي', syncCalls.booting === false && syncCalls.hash === true, syncCalls);
+  const mig = JSON.parse(await c.ev(`(()=>{
+    const calls = [];
+    window.__storeHas = false;
+    window.AndroidReminders = {
+      sync: function (p) { calls.push(p); return true; },
+      status: function () { return JSON.stringify({ granted: true, exact: true, hasStore: window.__storeHas }); },
+      requestPermission: function () {}
+    };
+    window.__sp.migrate();
+    const empty = calls.length;
+    window.__sp.migrate();
+    const again = calls.length;
+    window.__storeHas = true;
+    window.__sp.migrate();
+    const filled = calls.length;
+    return JSON.stringify({ empty: empty, again: again, filled: filled });
+  })()`));
+  ok('مخزن الجافا الفاضي بياخد الجدول (ترحيل)', mig.empty === 1, mig);
+  ok('مخزن الجافا اللي فيه جدول مش بياخد بعت عند الفتح', mig.filled === mig.again, mig);
   ok('مفيش أخطاء في الصفحة', c.errors.length === 0, c.errors.slice(0, 2));
   await c.kill();
 

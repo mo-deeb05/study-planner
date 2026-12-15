@@ -241,7 +241,9 @@ public class MainActivity extends Activity {
                         (android.app.AlarmManager) act.getSystemService(android.content.Context.ALARM_SERVICE);
                 exact = am != null && am.canScheduleExactAlarms();
             }
-            return "{\"granted\":" + granted + ",\"exact\":" + exact + "}";
+            boolean hasStore = Reminders.hasStore(act.getApplicationContext());
+            return "{\"granted\":" + granted + ",\"exact\":" + exact
+                    + ",\"hasStore\":" + hasStore + "}";
         }
 
         @JavascriptInterface

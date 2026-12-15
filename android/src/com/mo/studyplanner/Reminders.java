@@ -50,6 +50,12 @@ public final class Reminders {
         return true;
     }
 
+    /* هل فيه جدول محفوظ عند الجافا؟ الصفحة بتستخدم ده للترحيل مرة واحدة بس عند أول تركيب. */
+    static boolean hasStore(Context ctx) {
+        return !ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_JSON, "").isEmpty();
+    }
+
     /* ---------- الجدولة ---------- */
 
     static void schedule(Context ctx, String json) {
