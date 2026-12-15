@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مساعد المذاكرة 0.3.3</title>
+<title>مساعد المذاكرة 0.3.4</title>
 <style>
 :root{--bg:#080C0E;--card:rgba(255,255,255,.055);--raised:rgba(255,255,255,.085);--ink:#F2F4F7;--dim:#93A1A8;--silver:#C8CDD4;--line:rgba(255,255,255,.10);--accent:#3ED9C6;--accentink:#06201E;--blur:blur(16px);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1914,7 +1914,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       '<input id="importFile" class="hiddenfile" type="file" accept="application/json,.json">' +
       '<div id="importMsg" class="small"></div></div>' +
       importPreviewHTML() +
-      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.3 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
+      '<div class="card"><h2>عن النسخة</h2><div class="small">مساعد المذاكرة 0.3.4 · البيانات على الجهاز بس، من غير حساب ولا إنترنت.</div></div>';
   }
   function importPreviewHTML() {
     var pv = state.ui.importPreview;
@@ -2232,7 +2232,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       rebuild(false); save(); render(); return;
     }
     if (act === 'export') {
-      var payload = Object.assign({}, state, { app: '0.3.3', exportedAt: new Date().toISOString() });
+      var payload = Object.assign({}, state, { app: '0.3.4', exportedAt: new Date().toISOString() });
       var text = JSON.stringify(payload, null, 2);
       try {
         var blob = new Blob([text], { type: 'application/json' });
