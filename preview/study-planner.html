@@ -770,18 +770,17 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   var QUOTES = [{"id": "q-094-005", "text": "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا", "src": "سُورَةُ الشَّرۡحِ: ٥", "short": true, "rot": true}, {"id": "q-094-006", "text": "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًۭا", "src": "سُورَةُ الشَّرۡحِ: ٦", "short": true, "rot": false}, {"id": "q-055-060", "text": "هَلْ جَزَآءُ ٱلْإِحْسَٰنِ إِلَّا ٱلْإِحْسَٰنُ", "src": "سُورَةُ الرَّحۡمَٰن: ٦٠", "short": true, "rot": true}, {"id": "q-099-007", "text": "فَمَن يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًۭا يَرَهُۥ", "src": "سُورَةُ الزَّلۡزَلَةِ: ٧", "short": true, "rot": true}, {"id": "q-003-139", "text": "وَلَا تَهِنُوا۟ وَلَا تَحْزَنُوا۟ وَأَنتُمُ ٱلْأَعْلَوْنَ إِن كُنتُم مُّؤْمِنِينَ", "src": "سُورَةُ آلِ عِمۡرَانَ: ١٣٩", "short": true, "rot": true}, {"id": "h-bukhari-001", "text": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى، فَمَنْ كَانَتْ هِجْرَتُهُ إِلَى دُنْيَا يُصِيبُهَا أَوْ إِلَى امْرَأَةٍ يَنْكِحُهَا فَهِجْرَتُهُ إِلَى مَا هَاجَرَ إِلَيْهِ", "src": "صحيح البخاري ١", "short": false, "rot": false}, {"id": "h-muslim-2699a", "text": "مَنْ نَفَّسَ عَنْ مُؤْمِنٍ كُرْبَةً مِنْ كُرَبِ الدُّنْيَا نَفَّسَ اللَّهُ عَنْهُ كُرْبَةً مِنْ كُرَبِ يَوْمِ الْقِيَامَةِ وَمَنْ يَسَّرَ عَلَى مُعْسِرٍ يَسَّرَ اللَّهُ عَلَيْهِ فِي الدُّنْيَا وَالآخِرَةِ وَمَنْ سَتَرَ مُسْلِمًا سَتَرَهُ اللَّهُ فِي الدُّنْيَا وَالآخِرَةِ وَاللَّهُ فِي عَوْنِ الْعَبْدِ مَا كَانَ الْعَبْدُ فِي عَوْنِ أَخِيهِ وَمَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ وَمَا اجْتَمَعَ قَوْمٌ فِي بَيْتٍ مِنْ بُيُوتِ اللَّهِ يَتْلُونَ كِتَابَ اللَّهِ وَيَتَدَارَسُونَهُ بَيْنَهُمْ إِلاَّ نَزَلَتْ عَلَيْهِمُ السَّكِينَةُ وَغَشِيَتْهُمُ الرَّحْمَةُ وَحَفَّتْهُمُ الْمَلاَئِكَةُ وَذَكَرَهُمُ اللَّهُ فِيمَنْ عِنْدَهُ وَمَنْ بَطَّأَ بِهِ عَمَلُهُ لَمْ يُسْرِعْ بِهِ نَسَبُهُ", "src": "صحيح مسلم ٢٦٩٩أ", "short": false, "rot": false}, {"id": "h-bukhari-5027", "text": "خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ", "src": "صحيح البخاري ٥٠٢٧", "short": true, "rot": true}];
   var REMIND_HASH_KEY = 'sp2.reminders.hash';
 
-  /* -1 = مقفول، ٠ = تنبيه عند البداية بس، أكبر من صفر = تنبيه قبل الجلسة ومعاه تنبيه البداية */
+  /* -1 = مقفول، وأكبر من صفر = تذكير قبل الجلسة بالمدة دي. التصميم المتفق عليه تذكير واحد قبل الجلسة. */
   function remindLead() {
     var v = state.settings.remindLead == null ? 10 : Number(state.settings.remindLead);
     if (isNaN(v)) return 10;
     return v < 0 ? -1 : v;
   }
 
-  /* تذكيرين لكل جلسة مفتوحة ليها وقت بداية: واحد قبل البداية بالمدة المختارة، وواحد عند البداية.
-     الهوية مختلفة لكل واحد (|pre و|start) عشان ما يلغوش بعض. */
+  /* تذكير واحد لكل جلسة مفتوحة ليها وقت بداية: بداية الجلسة ناقص المدة المختارة. */
   function buildReminderSchedule() {
     var out = [], lead = remindLead();
-    if (lead < 0) return out;
+    if (lead <= 0) return out;
     var shorts = QUOTES.filter(function (q) { return q.short && q.rot; });
     var now = Date.now();
     (state.sessions || []).forEach(function (ss) {
@@ -789,22 +788,14 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
       var sub = subject(ss.subjectId);
       var when = new Date(ss.day + 'T00:00:00');
       if (isNaN(when.getTime())) return;
-      var name = sub ? sub.name : 'جلسة';
-      var start = when.getTime() + Number(ss.startMin) * 60000;
-      if (lead > 0) {
-        var pre = start - lead * 60000;
-        if (pre > now) {
-          var pick = shorts.length ? shorts[Math.abs(hashStr(ss.id)) % shorts.length] : null;
-          out.push({
-            id: ss.id + '|pre', at: pre,
-            title: name + ' بعد ' + ar(lead) + ' دقيقة',
-            text: pick ? pick.text + ' — ' + pick.src : ''
-          });
-        }
-      }
-      if (start > now) {
-        out.push({ id: ss.id + '|start', at: start, title: name + ' — وقت البدء', text: '' });
-      }
+      var at = when.getTime() + Number(ss.startMin) * 60000 - lead * 60000;
+      if (at <= now) return;
+      var pick = shorts.length ? shorts[Math.abs(hashStr(ss.id)) % shorts.length] : null;
+      out.push({
+        id: ss.id, at: at,
+        title: (sub ? sub.name : 'جلسة') + ' بعد ' + ar(lead) + ' دقيقة',
+        text: pick ? pick.text + ' — ' + pick.src : ''
+      });
     });
     out.sort(function (a, b) { return a.at - b.at; });
     return out;
@@ -857,7 +848,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = ENG; }
   /* اختيار مدة التذكير المسبق، مستخدم في شاشة الإعداد وشاشة «أكتر» */
   function leadSelectHTML(cur) {
     var v0 = cur == null ? 10 : Number(cur);
-    var opts = [[-1, 'مقفول'], [0, 'عند البداية بس'], [5, 'قبلها ٥ دقايق'],
+    var opts = [[-1, 'مقفول'], [5, 'قبلها ٥ دقايق'],
       [10, 'قبلها ١٠ دقايق'], [15, 'قبلها ١٥ دقيقة'], [30, 'قبلها ٣٠ دقيقة']];
     return '<label>التذكيرات</label><select id="lead">' +
       opts.map(function (o) {
